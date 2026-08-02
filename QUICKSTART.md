@@ -8,7 +8,8 @@ Guía mínima para llevar este skeleton a un proyecto real. Detalle completo en 
 # Desde la carpeta que contiene los proyectos
 cp -R skeleton_base mi-proyecto-nuevo
 cd mi-proyecto-nuevo
-rm -rf node_modules pnpm-lock.yaml .next
+rm -rf node_modules pnpm-lock.yaml .next .git   # .git → historial limpio
+git init -b main && git add -A && git commit -m "chore: init desde skeleton_base"
 ```
 
 > El skeleton usa pnpm. Si usas otro gestor, elimina `pnpm-lock.yaml` y borra `node_modules` antes de instalar.
@@ -71,3 +72,22 @@ Con una conexión a la DB (ej: `pnpm run db:studio`), crea un usuario con estado
 - Agregar tablas del dominio en `lib/db/schema.ts` → `pnpm run db:generate` → `pnpm run db:migrate`
 - Crear features con `/ship-feature <idea>` (ver `README.md` → Agent Team)
 - Ajustar la parte pública en `app/(public)`, el área privada en `app/(app)`, el back-office en `app/admin`
+
+## 9. Actualizar el harness desde el proyecto fuente (StreetMove)
+
+Cuando cambies algo en el harness de StreetMove (agentes, workflows, scripts, configs) y quieras traerlo al skeleton:
+
+```bash
+# Ver qué cambiaría sin tocar nada
+node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --dry-run
+
+# Copiar archivos COPY + generar reporte de REVIEW + commit
+node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --apply
+```
+
+Cómo funciona:
+- **COPY** — archivos genéricos que se sobrescriben directo (configs, `components/ui`, lib genérico, scripts). El script omite los que ya son idénticos.
+- **REVIEW** — archivos que fueron **adaptados/generificados** en el skeleton (`AGENTS.md`, `opencode.json`, `auth.ts`, `lib/db/schema.ts`, `scripts/validate-harness.js`, etc.). **NO se copian**: el script genera `production_artifacts/sync/YYYY-MM-DD/sync-report.md` con el `git diff` de StreetMove *desde la última sync* para que portes a mano los cambios manteniendo el whitelabel.
+- El script recuerda el último SHA de StreetMove en `.validation/sync-state.json`; solo reporta lo que cambió desde entonces.
+
+> La primera vez todo lo de REVIEW aparece como "primera sync — revisar adaptación" (es el diff intencional de generificación). En las siguientes corridas solo verás cambios nuevos.

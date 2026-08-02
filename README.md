@@ -52,6 +52,8 @@ pnpm run dev                 # http://localhost:3000
 | `pnpm run security:deps` | `pnpm audit --audit-level=high` |
 | `pnpm run security:all` | gitleaks + semgrep |
 | `node scripts/validate-harness.js --all` | Todos los gates de validación |
+| `node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --dry-run` | Ver cambios del harness fuente sin tocar nada |
+| `node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --apply` | Sincronizar COPY + reporte REVIEW desde el fuente |
 | `pnpm run perf:all` | Lighthouse + PageSpeed (requiere URL configurada) |
 
 ## Estructura de rutas

@@ -112,15 +112,6 @@ function writeState(state) {
   fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2) + "\n");
 }
 
-function isGitRepo(dir) {
-  try {
-    execSync("git rev-parse --is-inside-work-tree", { cwd: dir, stdio: "pipe" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function getSrcSha(src) {
   try {
     return execSync("git rev-parse HEAD", { cwd: src, encoding: "utf-8" }).trim();
@@ -182,7 +173,6 @@ function main() {
 
   // ── 1. COPY files ──────────────────────────────────────────────────────
   const copyResults = [];
-  let copied = 0;
   for (const rel of COPY) {
     const dst = path.join(PROJECT_ROOT, rel);
     const srcFile = path.join(src, rel);
@@ -190,17 +180,13 @@ function main() {
       copyResults.push({ rel, action: "missing-in-src" });
       continue;
     }
-    let same = false;
-    try {
-      same = fs.existsSync(dst) && fs.readFileSync(srcFile).equals(fs.readFileSync(dst));
-    } catch { same = false; }
+    const same = fs.existsSync(dst) && fs.readFileSync(srcFile).equals(fs.readFileSync(dst));
 
     if (same) {
       copyResults.push({ rel, action: "same" });
     } else if (mode === "apply") {
       const r = copyFile(src, PROJECT_ROOT, rel);
       copyResults.push({ rel, action: r });
-      if (r === "copied") copied++;
     } else {
       copyResults.push({ rel, action: "would-copy" });
     }
@@ -287,7 +273,7 @@ function main() {
           cwd: PROJECT_ROOT, stdio: ["pipe", "pipe", "pipe"],
         });
         console.log("✅ Commit de sync creado");
-      } catch (e) {
+      } catch {
         console.log("ℹ️  Sin cambios que committear (o commit falló)");
       }
     }

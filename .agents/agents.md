@@ -411,6 +411,21 @@ Si `FEATURES.md` no existe aún, crear el archivo con la primera entrada.
   - Existencia de sección "Documentation Rules" en AGENTS.md
   - Uso de agentes correctos: permisos (edit/bash allow) y módulo esperado por tipo de archivo
 
+## Harness Sync (desde StreetMove)
+
+Este skeleton se mantiene sincronizado con el harness del proyecto fuente (StreetMove) vía `scripts/sync-harness.mjs`:
+
+```bash
+node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --dry-run  # sin tocar nada
+node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --apply    # copia COPY + reporte REVIEW + commit
+```
+
+- **COPY**: archivos genéricos sobrescritos directo (configs, `components/ui`, lib genérico, scripts). 
+- **REVIEW**: archivos adaptados/generificados (`AGENTS.md`, `opencode.json`, `auth.ts`, `lib/db/schema.ts`, `scripts/validate-harness.js`, etc.) — NO se copian; se genera `production_artifacts/sync/YYYY-MM-DD/sync-report.md` con el `git diff` del fuente desde la última sync para portar a mano manteniendo el whitelabel.
+- El SHA de la última sync vive en `.validation/sync-state.json`.
+
+Al tocar cualquiera de estos archivos en el fuente, correr `--dry-run` para ver el impacto antes de portar. Detalle en `QUICKSTART.md` §9.
+
 ## Artifact Completeness Validator
 
 Al cerrar cada workflow, el orquestador valida que todos los deliverables esperados existen. Si falta alguno:
