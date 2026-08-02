@@ -1,0 +1,116 @@
+# Arquitectura y Convenciones Técnicas
+
+## Descripción General
+
+Proyecto whitelabel con Next.js 16 App Router. Arquitectura de datos híbrida: Auth.js maneja autenticación y sesiones (JWT + sliding session), mientras los datos de perfil y negocio viven en NeonDB usando Drizzle ORM.
+
+## Tecnologías Utilizadas
+
+- **Next.js 16**: Framework React con App Router
+- **TypeScript 5.8**: Tipado estricto
+- **Auth.js (NextAuth v5)**: Autenticación con credenciales (JWT strategy)
+- **NeonDB**: Base de datos PostgreSQL serverless
+- **Drizzle ORM**: ORM tipado para consultas
+- **Resend**: Envío de emails (verificación)
+- **Tailwind CSS v4**: Estilos utilitarios con CSS variables
+- **shadcn/ui + Radix UI**: Componentes accesibles
+- **Zod**: Validación de schemas
+- **Sentry**: Error tracking (opcional)
+
+## Estados de Usuario
+
+| Estado | Significado |
+|--------|-------------|
+| `TEMPORARY` | Registrado pero email no verificado |
+| `ACTIVE` | Email verificado, puede operar |
+| `LOCKED` | Bloqueado por intentos fallidos o admin |
+
+Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explícitamente declarado.
+
+## Roles
+
+| Rol | Alcance |
+|-----|---------|
+| `USER` | Área privada (`app/(app)`) |
+| `ADMIN` | Back-office (`app/admin`) + área privada |
+
+## Estructura de Carpetas
+
+- `app/(public)` — páginas públicas (landing, login, register)
+- `app/(app)` — área privada autenticada (dashboard, settings)
+- `app/admin` — back-office (requiere `validateAdmin`)
+- `app/api/` — route handlers
+  - `app/api/auth/` — endpoints de autenticación
+  - `app/api/user/` — endpoints del usuario autenticado
+  - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
+- `components/` — componentes React
+  - `components/ui/` — primitivos shadcn/ui
+  - `components/preview/` — mockups efímeros (se eliminan al implementar)
+- `hooks/` — hooks custom
+- `lib/` — lógica de negocio
+  - `lib/db/` — schema Drizzle + queries
+  - `lib/auth/` — guards, validaciones, schemas
+  - `lib/audit/` — helpers de auditoría
+  - `lib/api-docs/` — spec OpenAPI de endpoints
+  - `lib/rate-limit.ts` — rate limiting por IP
+- `tests/`
+  - `tests/unit/` — Jest (`.test.ts`)
+  - `tests/api/` — Playwright API (`.spec.ts`)
+  - `tests/e2e/` — Playwright E2E
+- `drizzle/` — migraciones Drizzle
+- `production_artifacts/` — artifacts de workflows
+- `.opencode/` — agent team y comandos
+- `.agents/` — workflows y patrones
+
+## Convenciones de Migraciones
+
+- **Siempre usar `pnpm run db:generate` tras modificar `lib/db/schema.ts`** — nunca crear SQL a mano.
+- Verificar orden cronológico en `drizzle/meta/_journal.json` después de cada `db:generate`.
+- Si se requiere custom SQL (DO blocks, data migrations): ejecutar `db:generate` primero, luego agregar el SQL custom al archivo generado, y re-ejecutar `db:generate` para actualizar el snapshot.
+- No editar `_journal.json` manualmente (salvo reparaciones de emergencia documentadas).
+- Ejecutar migraciones: `pnpm run db:migrate` (requiere `DATABASE_URL`).
+
+## Convenciones de Seguridad
+
+- `auth.ts` — config Auth.js. `NEXTAUTH_SECRET` requerida en producción (fallback automático en dev).
+- Guards en `lib/auth/admin-guard.ts`: `validateUser`, `validateAdmin`, `guardUser`, `guardAdmin`.
+- Toda mutación sensible debe auditarse vía `lib/audit/helpers.ts` (audit_logs).
+- Todo endpoint público requiere rate limit (`lib/rate-limit.ts`) + Cache-Control + security headers.
+- Todo endpoint admin requiere guard server-side + auditoría en mutaciones.
+- `lib/auth/protected-routes.ts` documenta el guard y estados permitidos por endpoint (referencia, no middleware automático).
+
+## Pruebas y Calidad
+
+| Tipo | Ubicación | Comando |
+|------|-----------|---------|
+| Unit (Jest) | `tests/unit/` | `pnpm run test:unit` |
+| API (Playwright) | `tests/api/` | `npx playwright test tests/api/` |
+| E2E (Playwright) | `tests/e2e/` | `pnpm run test:e2e` |
+| Lint | — | `pnpm run lint` |
+| Typecheck | — | `npx tsc --noEmit` |
+| Secrets | — | `pnpm run security:secrets` |
+| SAST | — | `pnpm run security:sast` |
+
+Reglas:
+- Todo cambio de código debe incluir unit tests (Jest) y API tests (Playwright) correspondientes.
+- Todo endpoint nuevo debe tener al menos 1 test happy-path con SQL real contra la DB, además de los tests de guard (401/403).
+- Todo feature que modifique UI debe incluir al menos 1 test E2E navegable.
+- Todo endpoint nuevo debe documentarse en `lib/api-docs/spec.ts`.
+
+### Gates de Validación
+
+`node scripts/validate-harness.js --all` ejecuta: typecheck, lint, unit tests, API tests, E2E, build, secrets, SAST, api integration, code review, audit deps, env vars.
+
+El resultado se guarda en `.validation/status.json`. Si `status = "fail"`, **no se puede iniciar ningún workflow** hasta resolver.
+
+## Agent Team
+
+Ver `AGENTS.md` para roles de agentes, workflows y quality gates. La asignación de modelos por agente está en `.opencode/agents/*.md`.
+
+### Sistemas de Memoria (MCP)
+
+| Sistema | Propósito | Prioridad |
+|---------|-----------|-----------|
+| **codebase-memory-mcp** | Grafo de código fuente (funciones, rutas, imports) | 1 (primero) |
+| **Engram** | Memoria persistente de decisiones entre sesiones | 2 |
+| **headroom** | Compresión de contexto para ahorrar tokens | 3 |
