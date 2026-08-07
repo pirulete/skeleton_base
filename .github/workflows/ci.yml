@@ -14,14 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: 'pnpm'
 
       - name: Install dependencies
-        run: |
-          corepack enable
-          pnpm install
+        run: pnpm install
 
       - name: Install security tools (semgrep + gitleaks)
         run: |
@@ -50,8 +53,22 @@ jobs:
       - name: Snapshot consistency
         run: node scripts/validate-harness.js --snapshot
 
-      - name: Evidence manifest
-        run: node scripts/validate-harness.js --evidence
+      # --evidence y --risk-policy se omiten en CI: requieren el evidence-manifest.json
+      # del último entry de production_artifacts/ (no versionado en git) y el diff contra
+      # origin/main. Son gates de release local/PR. Ver ARCHITECTURE.md > AOSE.
 
       - name: Build
         run: node scripts/validate-harness.js --build
+
+      # Loop Engineering (G2): deja el evidence.json/status.json del run como artifact
+      # descargable para poder medir la eficiencia del inner loop (duración por gate).
+      - name: Upload loop metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-${{ github.sha }}
+          path: |
+            .validation/evidence.json
+            .validation/status.json
+            .validation/loop-metrics.json
+          if-no-files-found: ignore

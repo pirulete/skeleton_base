@@ -38,7 +38,7 @@ const SRC_DEFAULT = process.env.STREETMOVE_SRC || path.join(PROJECT_ROOT, "..", 
 const COPY = [
   // Root configs
   ".gitignore", ".nvmrc", ".gitleaks.toml", ".semgrepignore",
-  "tsconfig.json", "jest.config.js", "postcss.config.mjs", "drizzle.config.ts",
+  "tsconfig.json", "jest.config.js", "jest.coverage.config.js", "postcss.config.mjs", "drizzle.config.ts",
   "components.json", "eslint.config.mjs", "sentry.server.config.ts",
   "instrumentation.ts",
   // CI / hooks
@@ -56,6 +56,8 @@ const COPY = [
   // Agents already generic
   ".opencode/agents/qa-fix.md", ".opencode/agents/architect-fix.md",
   ".opencode/package.json", ".opencode/.gitignore",
+  // Generic agent templates
+  ".agents/templates/task-worksheet.md",
 ];
 
 const REVIEW = [

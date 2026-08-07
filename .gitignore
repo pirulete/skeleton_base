@@ -38,4 +38,5 @@ next-env.d.ts
 
 # playwright test results
 test-results/
+playwright-report/
 opencode-backup.zip

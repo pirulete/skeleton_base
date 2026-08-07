@@ -20,6 +20,7 @@
  *   node scripts/validate-harness.js --snapshot      Only snapshot consistency check
  *   node scripts/validate-harness.js --security      Only security headers check
  *   node scripts/validate-harness.js --file-size     Only file size check
+ *   node scripts/validate-harness.js --coverage      Only coverage regression check (baseline per module)
  *   node scripts/validate-harness.js --status        Only read current status
  *   node scripts/validate-harness.js --fix           Run eslint --fix before gates
  *
@@ -36,12 +37,14 @@ const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 const VALIDATION_FILE = path.join(PROJECT_ROOT, ".validation", "status.json");
 const VALIDATION_DIR = path.join(PROJECT_ROOT, ".validation");
+const BASELINE_FILE = path.join(VALIDATION_DIR, "baseline.json");
+const COVERAGE_BASELINE_FILE = path.join(VALIDATION_DIR, "coverage-baseline.json");
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const GATES = [
   { id: "typecheck", label: "TypeScript", cmd: "npx tsc --noEmit", severity: "error" },
   { id: "lint", label: "Lint", cmd: "pnpm run lint", severity: "warning" },
-  { id: "unit_tests", label: "Unit Tests", cmd: 'pnpm run test:unit -- --passWithNoTests 2>&1 | tail -20', severity: "error" },
+  { id: "unit_tests", label: "Unit Tests", cmd: 'bash -c \'set -o pipefail; pnpm run test:unit 2>&1 | tail -40\'', severity: "error" },
   { id: "api_tests", label: "API Tests", cmd: "npx playwright test tests/api/ --reporter=list 2>&1 | tail -30", severity: "warning", optional: true },
   { id: "e2e_tests", label: "E2E Tests", cmd: "npx playwright test tests/e2e/ --reporter=list 2>&1 | tail -30", severity: "warning" },
   { id: "build", label: "Build", cmd: "npx next build", severity: "error", timeout: 1_200_000 },
@@ -68,6 +71,30 @@ function writeStatus(status) {
   fs.writeFileSync(VALIDATION_FILE, JSON.stringify(status, null, 2) + "\n");
 }
 
+// ── Test regression baseline ─────────────────────────────────────────────────
+// Detecta regresiones de cantidad de tests comparando contra el último conteo
+// registrado (`.validation/baseline.json`). El delta se calcula tras el gate
+// unit_tests; si baja y el gate es error → el harness reporta regresión.
+
+function readBaseline() {
+  try {
+    return JSON.parse(fs.readFileSync(BASELINE_FILE, "utf-8"));
+  } catch {
+    return {};
+  }
+}
+
+function writeBaseline(baseline) {
+  fs.mkdirSync(VALIDATION_DIR, { recursive: true });
+  fs.writeFileSync(BASELINE_FILE, JSON.stringify(baseline, null, 2) + "\n");
+}
+
+function extractTestCount(output) {
+  // Jest/Playwright summary: "Tests: 1635 passed, 1635 total" o "1635 passed"
+  const match = output.match(/Tests:\s+(\d+)\s+passed/);
+  return match ? parseInt(match[1], 10) : null;
+}
+
 function runGate(gate) {
   const label = gate.label;
   process.stdout.write(`  ⏳ ${label}... `);
@@ -78,11 +105,26 @@ function runGate(gate) {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
       timeout: gate.timeout || 120_000,
+      maxBuffer: 64 * 1024 * 1024,
     });
+    let testCount = null;
+    let testDelta = null;
     if (gate.id === "unit_tests" || gate.id === "api_tests" || gate.id === "e2e_tests") {
       const lines = output.trim().split("\n").filter(l => l.includes("Tests:") || l.includes("Suites:"));
       const summary = lines.length > 0 ? lines[lines.length - 1].trim() : "ok";
-      process.stdout.write(`✅ ${summary}\n`);
+      testCount = extractTestCount(output);
+      if (testCount !== null && gate.id === "unit_tests") {
+        const baseline = readBaseline();
+        const prev = baseline[gate.id] ?? null;
+        testDelta = prev === null ? null : testCount - prev;
+        baseline[gate.id] = testCount;
+        writeBaseline(baseline);
+      }
+      process.stdout.write(`✅ ${summary}`);
+      if (testDelta !== null) {
+        process.stdout.write(` ${testDelta >= 0 ? "+" : ""}${testDelta}`);
+      }
+      process.stdout.write("\n");
     } else if (gate.id === "sast") {
       const jsonPart = output.split("---JSON-REPORT---\n")[1];
       if (jsonPart) {
@@ -101,13 +143,13 @@ function runGate(gate) {
     } else {
       process.stdout.write("✅\n");
     }
-    return { passed: true, output: output.trim(), command: gate.cmd, exitCode: 0, durationMs: Date.now() - start };
+    return { passed: true, output: output.trim(), command: gate.cmd, exitCode: 0, durationMs: Date.now() - start, testCount, testDelta };
   } catch (err) {
     const stderr = err.stderr || "";
     const stdout = err.stdout || "";
     const msg = (stderr + stdout).trim().split("\n").slice(-10).join("\n");
     process.stdout.write(`❌\n`);
-    return { passed: false, output: msg, command: gate.cmd, exitCode: err.status ?? 1, durationMs: Date.now() - start };
+    return { passed: false, output: msg, command: gate.cmd, exitCode: err.status ?? 1, durationMs: Date.now() - start, testCount: null, testDelta: null };
   }
 }
 
@@ -344,6 +386,122 @@ function checkFileSizes() {
   return { passed, output, issues };
 }
 
+// ── Coverage Check (--coverage) ───────────────────────────────────────────────
+// Amplía el radar de cobertura a app/api/, components/ y hooks/ (que antes
+// quedaban fuera del collectCoverageFrom). No usa thresholds duros (lib/ los
+// tiene en jest.config.js) sino un baseline por módulo que detecta regresiones
+// >3% — "los flujos no vuelven a pasar sin cobertura correcta".
+
+const COVERAGE_TOLERANCE = 3; // % de caída permitida por módulo vs baseline
+const COVERAGE_MODULES = [
+  { id: "lib", pattern: "/lib/" },
+  { id: "app_api", pattern: "/app/api/" },
+  { id: "components", pattern: "/components/" },
+  { id: "hooks", pattern: "/hooks/" },
+];
+
+function readCoverageBaseline() {
+  try {
+    return JSON.parse(fs.readFileSync(COVERAGE_BASELINE_FILE, "utf-8"));
+  } catch {
+    return null;
+  }
+}
+
+function writeCoverageBaseline(baseline) {
+  fs.mkdirSync(VALIDATION_DIR, { recursive: true });
+  fs.writeFileSync(COVERAGE_BASELINE_FILE, JSON.stringify(baseline, null, 2) + "\n");
+}
+
+// Ejecuta jest con la config ampliada y agrupa el coverage-summary por módulo.
+function runCoverage() {
+  try {
+    execSync("npx jest --config jest.coverage.config.js --coverage --silent --no-cache", {
+      cwd: PROJECT_ROOT,
+      encoding: "utf-8",
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: 600_000,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    // jest exit code != 0 con coverage: la config ampliada no tiene thresholds,
+    // pero si hay tests fallidos el run falla. El summary igual se escribe.
+  }
+  const summaryPath = path.join(PROJECT_ROOT, "coverage", "coverage-summary.json");
+  if (!fs.existsSync(summaryPath)) return null;
+  try {
+    const summary = JSON.parse(fs.readFileSync(summaryPath, "utf-8"));
+    const modules = {};
+    for (const mod of COVERAGE_MODULES) {
+      let lines = 0, branches = 0, functions = 0, statements = 0, count = 0;
+      for (const [file, stats] of Object.entries(summary)) {
+        if (file === "total") continue;
+        if (file.includes(mod.pattern)) {
+          lines += stats.lines?.pct ?? 0;
+          branches += stats.branches?.pct ?? 0;
+          functions += stats.functions?.pct ?? 0;
+          statements += stats.statements?.pct ?? 0;
+          count++;
+        }
+      }
+      if (count > 0) {
+        modules[mod.id] = {
+          lines: round1(lines / count),
+          branches: round1(branches / count),
+          functions: round1(functions / count),
+          statements: round1(statements / count),
+          files: count,
+        };
+      }
+    }
+    return { modules, total: summary.total };
+  } catch {
+    return null;
+  }
+}
+
+function round1(n) {
+  return Math.round(n * 10) / 10;
+}
+
+function checkCoverage() {
+  process.stdout.write(`  ⏳ Coverage regression (baseline)... `);
+  const result = runCoverage();
+  if (!result) {
+    process.stdout.write("❌ (no coverage-summary.json generated)\n");
+    return { passed: false, output: "Coverage run failed: coverage/coverage-summary.json not generated." };
+  }
+
+  const baseline = readCoverageBaseline();
+  if (!baseline) {
+    writeCoverageBaseline(result.modules);
+    process.stdout.write(`✅ (baseline initialized: ${Object.keys(result.modules).join(", ")})\n`);
+    return { passed: true, output: `Coverage baseline created: ${JSON.stringify(result.modules)}` };
+  }
+
+  const drops = [];
+  for (const [mod, stats] of Object.entries(result.modules)) {
+    const prev = baseline[mod];
+    if (!prev) continue;
+    for (const metric of ["lines", "branches", "functions", "statements"]) {
+      const delta = round1((stats[metric] ?? 0) - (prev[metric] ?? 0));
+      if (delta < -COVERAGE_TOLERANCE) {
+        drops.push(`${mod}.${metric}: ${prev[metric]}% → ${stats[metric]}% (${delta}%)`);
+      }
+    }
+  }
+
+  if (drops.length > 0) {
+    process.stdout.write(`❌ (${drops.length} regressions)\n`);
+    return { passed: false, output: `Coverage regressions >${COVERAGE_TOLERANCE}%:\n  ${drops.join("\n  ")}` };
+  }
+
+  // Sin regresiones → actualizar baseline (forward-looking, siempre al alza)
+  writeCoverageBaseline(result.modules);
+  process.stdout.write(`✅ (lib ${result.modules.lib?.lines ?? "-"}% | app_api ${result.modules.app_api?.lines ?? "-"}% | components ${result.modules.components?.lines ?? "-"}% | hooks ${result.modules.hooks?.lines ?? "-"}%)\n`);
+  return { passed: true, output: `Coverage OK: ${JSON.stringify(result.modules)}` };
+}
+
 // ── Main ────────────────────────────────────────────────────────────────────
 
 function main() {
@@ -374,6 +532,7 @@ function main() {
   const runSnapshot = runAll || args.includes("--snapshot");
   const runSecurity = runAll || args.includes("--security");
   const runFileSize = runAll || args.includes("--file-size");
+  const runCoverageCheck = runAll || args.includes("--coverage");
 
   // ── Auto-fix step ────────────────────────────────────────────────────────
   const runFix = args.includes("--fix");
@@ -413,6 +572,7 @@ function main() {
 
   // ── Run each gate ──────────────────────────────────────────────────────
   const results = {};
+  const gateResultsMeta = {};
   let passed = 0;
   let failed = 0;
   let warnings = 0;
@@ -422,6 +582,7 @@ function main() {
   for (const gate of gatesToRun) {
     const result = runGate(gate);
     results[gate.id] = result.passed ? "pass" : "fail";
+    gateResultsMeta[gate.id] = { exitCode: result.exitCode ?? null, durationMs: result.durationMs ?? null, testCount: result.testCount ?? null, testDelta: result.testDelta ?? null };
     if (result.passed) {
       passed++;
     } else if (gate.severity === "warning" || gate.optional) {
@@ -481,6 +642,18 @@ function main() {
     }
   }
 
+  // Run Coverage regression check
+  if (runCoverageCheck) {
+    const covResult = checkCoverage();
+    results["coverage_check"] = covResult.passed ? "pass" : "fail";
+    if (covResult.passed) {
+      passed++;
+    } else {
+      failed++;
+      failedGates.push({ id: "coverage_check", label: "Coverage regression", output: covResult.output });
+    }
+  }
+
   // ── Write status ────────────────────────────────────────────────────────
   const overallStatus = failed === 0 ? "pass" : "fail";
 
@@ -493,6 +666,7 @@ function main() {
     failed_gates: failedGates.map(g => g.id),
     warning_gates: warningGates.map(g => g.id),
     gates_run: Object.keys(results),
+    test_coverage_delta: gateResultsMeta.unit_tests?.testDelta ?? null,
     message:
       failed === 0 && warnings === 0
         ? `✅ All ${passed} gates passed.`

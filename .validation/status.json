@@ -1,8 +1,14 @@
 {
-  "status": "none",
-  "last_validated": null,
-  "gates_passed": 0,
+  "status": "pass",
+  "last_validated": "2026-08-03T00:03:45.002Z",
+  "gates_passed": 1,
   "gates_failed": 0,
+  "gates_warning": 0,
   "failed_gates": [],
-  "message": "No validado aún"
+  "warning_gates": [],
+  "gates_run": [
+    "unit_tests"
+  ],
+  "test_coverage_delta": 0,
+  "message": "✅ All 1 gates passed."
 }

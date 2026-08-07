@@ -11,7 +11,8 @@
  *   node scripts/wait-for-ci.js --sha <sha> [--owner <owner>] [--repo <repo>]
  *       [--check validate] [--timeout 480] [--interval 15] [--token <token>]
  *
- * Auth: --token, o GH_TOKEN/GITHUB_TOKEN env. Repo privado → token requerido.
+ * Auth: --token, o GH_TOKEN/GITHUB_TOKEN env. Fallback automático a `gh` CLI
+ * (gh auth login). Repo privado → token o gh CLI requeridos.
  *
  * Exit codes:
  *   0  CI en verde (success/neutral/skipped)
@@ -31,7 +32,7 @@ Options:
   --check <name>     Nombre del check requerido (default: validate)
   --timeout <sec>    Timeout en segundos (default: 480)
   --interval <sec>   Intervalo de polling en segundos (default: 15)
-  --token <token>    GitHub token (default: GH_TOKEN o GITHUB_TOKEN env)
+  --token <token>    GitHub token (default: GH_TOKEN o GITHUB_TOKEN env, fallback gh CLI)
   --help             Muestra esta ayuda
 
 Exit codes:
@@ -104,8 +105,14 @@ async function fetchCheckRuns({ owner, repo, sha, token, fetchImpl }) {
     `https://api.github.com/repos/${owner}/${repo}/commits/${sha}/check-runs`,
     { headers },
   );
+  // Sin token, la API de repos privados devuelve 404 (oculta la existencia del commit).
+  // Fallback a gh CLI (comúnmente autenticado vía `gh auth login`).
+  if ((res.status === 401 || res.status === 403 || res.status === 404) && !token) {
+    const runs = await fetchCheckRunsViaGh(owner, repo, sha);
+    if (runs) return runs;
+  }
   if (res.status === 401 || res.status === 403) {
-    throw new CiApiError(`Autenticación rechazada (${res.status}) — revisa GH_TOKEN`);
+    throw new CiApiError(`Autenticación rechazada (${res.status}) — revisa GH_TOKEN o gh auth login`);
   }
   if (res.status === 429) throw new CiApiError("Rate limit excedido (429) — reintenta en unos minutos");
   if (res.status === 404) {
@@ -114,6 +121,25 @@ async function fetchCheckRuns({ owner, repo, sha, token, fetchImpl }) {
   if (!res.ok) throw new CiApiError(`Error GitHub API (${res.status})`);
   const data = await res.json();
   return Array.isArray(data.check_runs) ? data.check_runs : [];
+}
+
+/**
+ * Intenta obtener check-runs vía gh CLI (fallback sin GH_TOKEN).
+ * Retorna null si gh no está disponible o falla.
+ */
+function fetchCheckRunsViaGh(owner, repo, sha) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- script CJS intencional
+    const { execSync } = require("child_process");
+    const result = execSync(
+      `gh api "repos/${owner}/${repo}/commits/${sha}/check-runs" --jq '.check_runs'`,
+      { encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] },
+    );
+    const parsed = JSON.parse(result.trim());
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

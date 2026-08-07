@@ -22,6 +22,8 @@ Stack oficial: Next.js App Router + TypeScript + Auth.js + NeonDB + Drizzle ORM 
 - **Cada nuevo API endpoint debe tener al menos 1 test happy-path que ejecute SQL real contra NeonDB, además de los tests de guard (401/403).**
 - **Los tests happy-path se colocan en `tests/api/` con sufijo `-happy.spec.ts` cuando complementan un archivo guard-only existente.**
 - **Cada feature que modifique UI debe incluir al menos 1 test E2E (Playwright) en `tests/e2e/` que verifique el flujo feliz navegable.** Los E2E tests se ejecutan vía `--e2e` en el validation harness.
+- **Todo cambio no debe reducir la cobertura del módulo afectado en más del 3%.** Si la reduce, debe justificarse en el technical-design como riesgo aceptado y documentarse. El gate `--coverage` de validate-harness.js lo verifica contra `.validation/coverage-baseline.json`.
+- **Tareas interrumpibles:** usar `.agents/templates/task-worksheet.md` para registrar qué se hizo y qué queda en tareas que pueden retomarse en otra sesión.
 
 ### Workflows Condicionales
 Cuando el usuario incluya un comando de workflow en su prompt, ejecutar la secuencia de agentes definida en `.agents/workflows/`. Si NO se incluye un comando de workflow, responder directamente sin pasar por el workflow.
@@ -323,6 +325,7 @@ Cada workflow tiene gates de validación entre subagentes. El orquestador valida
 | `test-matrix.md` | Error exacto documentado, stack trace incluido, comportamiento esperado definido, clasificación bug real vs test desactualizado |
 | `auth-impact.md` | Guard server-side verificado, 403 en endpoints protegidos, auditoría configurada |
 | `tests` | Unit tests pasando (Jest), API tests creados (Playwright), **al menos 1 happy-path test por endpoint**, cobertura mínima del módulo afectado, **E2E test creado si la feature afecta UI** |
+| `coverage` | Cobertura del módulo afectado sin regresión >3% vs `.validation/coverage-baseline.json` (gate `--coverage`) |
 | `api-docs` | Los endpoints nuevos deben tener entry en `lib/api-docs/spec.ts` (paths + schemas) |
 | `typecheck` | 0 errores TypeScript (`npx tsc --noEmit`) |
 | `lint` | 0 errores ESLint (warnings permitidos) |
