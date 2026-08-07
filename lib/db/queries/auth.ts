@@ -23,10 +23,12 @@ export async function createUser(
   password: string,
   status: string = "TEMPORARY"
 ) {
+  // Defensa en profundidad: los emails siempre se persisten en minúscula
+  const normalizedEmail = email.toLowerCase();
   const passwordHash = await bcrypt.hash(password, 10);
 
   return await db.insert(users).values({
-    email,
+    email: normalizedEmail,
     firstName,
     lastName,
     passwordHash,

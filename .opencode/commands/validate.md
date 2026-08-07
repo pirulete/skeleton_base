@@ -27,6 +27,10 @@ task(description="Validación completa del proyecto", subagent_type="qa-validato
   ```
   node scripts/validate-harness.js --all
   ```
+  NOTA: `--all` tarda 5-6 min (build ~97s, tests con workers). Si el comando se
+  ejecuta desde el bash tool de opencode, pasar timeout explícito amplio (≥ 10 min)
+  para que opencode no corte el shell a los 120s y huérfane el harness (ver patrón
+  "Procesos node huérfanos" en recurring-issues.md).
 
   Lee el archivo .validation/status.json generado.
   Lee el archivo scripts/validate-harness.js para entender qué gates se ejecutaron.

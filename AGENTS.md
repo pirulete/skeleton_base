@@ -363,6 +363,25 @@ Cuando se activa:
    - Recomendación de próximo paso
 2. Notificar al usuario explícitamente con resumen y link al artifact
 
+## Loop Engineering — Métricas
+
+> "Si no se mide, no se puede mejorar". El orquestador de cada workflow DEBE medir la duración real del loop con `--start`/`--finish` y registrar las métricas al cerrarlo (detalle completo en `ARCHITECTURE.md > Loop Engineering`).
+
+```bash
+# Al abrir el workflow (mide la duración real del loop)
+node scripts/loop-metrics.js --start <change_id> [--module <mod>]
+
+# Al cerrar el workflow (computa loopDurationMs real y registra el evento)
+node scripts/loop-metrics.js --finish <change_id> --iterations <n> [--gates-failed <n>] [--pattern-matches <n>] [--escalated] [--module <mod>]
+```
+
+- `--iterations`: número de re-triages/rework que tomó el change.
+- `--gates-failed`: gates del harness que fallaron antes de pasar.
+- `--module`: `auth | dashboard | admin | db | infra | marketing | legal`.
+- Alternativa sin timer: `node scripts/loop-metrics.js --record <change_id> ...` (loopDurationMs explícito).
+- Tendencias: `node scripts/loop-metrics.js --report`.
+- El gate `--loop-metrics` del harness reproduce la tendencia (warning no bloqueante).
+
 ## Cross-Agent Review
 
 Se activa automáticamente en `/ship-feature` cuando la implementación requiere:
@@ -390,6 +409,7 @@ Cada agente debe actualizar los archivos de documentación según el tipo de cam
 | `ARCHITECTURE.md` | Cambios de stack, convenciones, estructura de carpetas, flujo de migraciones o autenticación | @architect, @auth-security, @db-engineer, @app-engineer |
 | `AGENTS.md` | Cambios de roles de agente, workflows, quality gates, iteration limits, escalation rules | @architect |
 | `lib/api-docs/spec.ts` | Al crear o modificar endpoints API | @app-engineer, @admin-engineer, @auth-security |
+| `production_artifacts/<slug>/evidence-manifest.json` | **OBLIGATORIO** en el Post-Flight de cada workflow (ship-feature, fix-problems) — "terminar exige evidencia". Usar plantilla `.agents/templates/evidence-manifest.template.json` | @qa-release, @architect, orquestador de workflow |
 
 ### Formato de entrada en FEATURES.md
 

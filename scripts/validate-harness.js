@@ -21,13 +21,15 @@
  *   node scripts/validate-harness.js --security      Only security headers check
  *   node scripts/validate-harness.js --file-size     Only file size check
  *   node scripts/validate-harness.js --coverage      Only coverage regression check (baseline per module)
+ *   node scripts/validate-harness.js --evidence       Only evidence manifest check (completionClaim)
+ *   node scripts/validate-harness.js --loop-metrics   Only loop engineering metrics check
  *   node scripts/validate-harness.js --status        Only read current status
  *   node scripts/validate-harness.js --fix           Run eslint --fix before gates
  *
  * Returns exit code 0 if all gates pass, 1 if any fail.
  */
 
-import { execSync } from "child_process";
+import { execSync, spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -39,6 +41,8 @@ const VALIDATION_FILE = path.join(PROJECT_ROOT, ".validation", "status.json");
 const VALIDATION_DIR = path.join(PROJECT_ROOT, ".validation");
 const BASELINE_FILE = path.join(VALIDATION_DIR, "baseline.json");
 const COVERAGE_BASELINE_FILE = path.join(VALIDATION_DIR, "coverage-baseline.json");
+const EVIDENCE_FILE = path.join(VALIDATION_DIR, "evidence.json");
+const ARTIFACTS_DIR = path.join(PROJECT_ROOT, "production_artifacts");
 
 // ── Config ──────────────────────────────────────────────────────────────────
 const GATES = [
@@ -95,62 +99,118 @@ function extractTestCount(output) {
   return match ? parseInt(match[1], 10) : null;
 }
 
-function runGate(gate) {
+// ── Process-tree-safe command runner ─────────────────────────────────────────
+// Fix: `spawn` con `detached: true` crea un process group nuevo; el timeout y
+// las señales matan TODO el árbol con `process.kill(-pid, ...)`.
+
+let currentGateChild = null;
+
+function killProcessTree(child) {
+  if (!child || child.killed) return;
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    try { child.kill("SIGTERM"); } catch {}
+  }
+}
+
+["SIGINT", "SIGTERM"].forEach((sig) => {
+  process.on(sig, () => {
+    killProcessTree(currentGateChild);
+    process.exit(130);
+  });
+});
+
+function runGateCommand(cmd, timeoutMs, cwd = PROJECT_ROOT) {
+  return new Promise((resolve) => {
+    const child = spawn(cmd, {
+      cwd,
+      shell: true,
+      detached: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    currentGateChild = child;
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const timer = setTimeout(() => {
+      killProcessTree(child);
+      if (!settled) {
+        settled = true;
+        resolve({ stdout, stderr, exitCode: null, killed: true });
+      }
+    }, timeoutMs);
+    child.stdout.on("data", (d) => { stdout += d.toString(); });
+    child.stderr.on("data", (d) => { stderr += d.toString(); });
+    child.on("error", () => {
+      clearTimeout(timer);
+      if (!settled) {
+        settled = true;
+        resolve({ stdout, stderr, exitCode: 1, killed: false });
+      }
+    });
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      if (currentGateChild === child) currentGateChild = null;
+      if (!settled) {
+        settled = true;
+        resolve({ stdout, stderr, exitCode: code, killed: signal !== null });
+      }
+    });
+  });
+}
+
+async function runGate(gate) {
   const label = gate.label;
   process.stdout.write(`  ⏳ ${label}... `);
   const start = Date.now();
-  try {
-    const output = execSync(gate.cmd, {
-      cwd: PROJECT_ROOT,
-      encoding: "utf-8",
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: gate.timeout || 120_000,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    let testCount = null;
-    let testDelta = null;
-    if (gate.id === "unit_tests" || gate.id === "api_tests" || gate.id === "e2e_tests") {
-      const lines = output.trim().split("\n").filter(l => l.includes("Tests:") || l.includes("Suites:"));
-      const summary = lines.length > 0 ? lines[lines.length - 1].trim() : "ok";
-      testCount = extractTestCount(output);
-      if (testCount !== null && gate.id === "unit_tests") {
-        const baseline = readBaseline();
-        const prev = baseline[gate.id] ?? null;
-        testDelta = prev === null ? null : testCount - prev;
-        baseline[gate.id] = testCount;
-        writeBaseline(baseline);
-      }
-      process.stdout.write(`✅ ${summary}`);
-      if (testDelta !== null) {
-        process.stdout.write(` ${testDelta >= 0 ? "+" : ""}${testDelta}`);
-      }
-      process.stdout.write("\n");
-    } else if (gate.id === "sast") {
-      const jsonPart = output.split("---JSON-REPORT---\n")[1];
-      if (jsonPart) {
-        try {
-          const report = JSON.parse(jsonPart);
-          const total = report.results?.length || 0;
-          const errors = report.results?.filter(r => r.extra?.severity === "ERROR" || r?.extra?.severity === "error").length || 0;
-          const warnings = report.results?.filter(r => r.extra?.severity === "WARNING" || r?.extra?.severity === "warning").length || 0;
-          process.stdout.write(`✅ ${total} findings (${errors} errors, ${warnings} warnings)\n`);
-        } catch {
-          process.stdout.write("✅ (report saved to .validation/semgrep-report.json)\n");
-        }
-      } else {
-        process.stdout.write("✅\n");
+  const { stdout, stderr, exitCode, killed } = await runGateCommand(gate.cmd, gate.timeout || 120_000);
+  const output = stdout + stderr;
+  const ok = !killed && exitCode === 0;
+  if (!ok) {
+    const msg = output.trim().split("\n").slice(-10).join("\n");
+    process.stdout.write(killed ? `❌ (timeout, tree killed)\n` : `❌\n`);
+    return { passed: false, output: msg, command: gate.cmd, exitCode: exitCode ?? 1, durationMs: Date.now() - start, testCount: null, testDelta: null };
+  }
+  // Extract test results summary if it's a test gate
+  let testCount = null;
+  let testDelta = null;
+  if (gate.id === "unit_tests" || gate.id === "api_tests" || gate.id === "e2e_tests") {
+    const lines = output.trim().split("\n").filter(l => l.includes("Tests:") || l.includes("Suites:"));
+    const summary = lines.length > 0 ? lines[lines.length - 1].trim() : "ok";
+    testCount = extractTestCount(output);
+    if (testCount !== null && gate.id === "unit_tests") {
+      const baseline = readBaseline();
+      const prev = baseline[gate.id] ?? null;
+      testDelta = prev === null ? null : testCount - prev;
+      baseline[gate.id] = testCount;
+      writeBaseline(baseline);
+    }
+    process.stdout.write(`✅ ${summary}`);
+    if (testDelta !== null) {
+      process.stdout.write(` ${testDelta >= 0 ? "+" : ""}${testDelta}`);
+    }
+    process.stdout.write("\n");
+  } else if (gate.id === "sast") {
+    const jsonPart = output.split("---JSON-REPORT---\n")[1];
+    if (jsonPart) {
+      try {
+        const report = JSON.parse(jsonPart);
+        const total = report.results?.length || 0;
+        const errors = report.results?.filter(r => r.extra?.severity === "ERROR" || r?.extra?.severity === "error").length || 0;
+        const warnings = report.results?.filter(r => r.extra?.severity === "WARNING" || r?.extra?.severity === "warning").length || 0;
+        const info = report.results?.filter(r => r.extra?.severity === "INFO" || r?.extra?.severity === "info").length || 0;
+        process.stdout.write(`✅ ${total} findings (${errors} errors, ${warnings} warnings, ${info} info)\n`);
+      } catch {
+        process.stdout.write("✅ (report saved to .validation/semgrep-report.json)\n");
       }
     } else {
       process.stdout.write("✅\n");
     }
-    return { passed: true, output: output.trim(), command: gate.cmd, exitCode: 0, durationMs: Date.now() - start, testCount, testDelta };
-  } catch (err) {
-    const stderr = err.stderr || "";
-    const stdout = err.stdout || "";
-    const msg = (stderr + stdout).trim().split("\n").slice(-10).join("\n");
-    process.stdout.write(`❌\n`);
-    return { passed: false, output: msg, command: gate.cmd, exitCode: err.status ?? 1, durationMs: Date.now() - start, testCount: null, testDelta: null };
+  } else {
+    process.stdout.write("✅\n");
   }
+  return { passed: true, output: output.trim(), command: gate.cmd, exitCode: 0, durationMs: Date.now() - start, testCount, testDelta };
 }
 
 // ── Migration Journal Check ──────────────────────────────────────────────────
@@ -502,9 +562,154 @@ function checkCoverage() {
   return { passed: true, output: `Coverage OK: ${JSON.stringify(result.modules)}` };
 }
 
+// ── Evidence Manifest Check (--evidence) ──────────────────────────────────────
+// "terminar exige evidencia". El workflow no puede declarar terminado
+// sin un manifest machine-readable con completionClaim=true respaldado por gates.
+
+const REQUIRED_ERROR_GATES = ["typecheck", "unit_tests", "build", "secrets", "migrations_check"];
+
+function latestArtifactEntry() {
+  if (!fs.existsSync(ARTIFACTS_DIR)) return null;
+  const entries = fs.readdirSync(ARTIFACTS_DIR)
+    .filter(f => f !== "previous")
+    .filter(f => fs.statSync(path.join(ARTIFACTS_DIR, f)).isDirectory())
+    .sort()
+    .reverse();
+  return entries.length > 0 ? entries[0] : null;
+}
+
+// Selección del entry cuya evidencia validar. Ordena por mtime desc y prioriza
+// los entries con evidence-manifest.json para que un backfill a un entry viejo
+// no haga "ganar" a ese entry sobre uno más reciente.
+function latestEvidenceEntry() {
+  if (!fs.existsSync(ARTIFACTS_DIR)) return null;
+  const entries = fs.readdirSync(ARTIFACTS_DIR)
+    .filter(f => f !== "previous")
+    .filter(f => fs.statSync(path.join(ARTIFACTS_DIR, f)).isDirectory());
+  if (entries.length === 0) return null;
+  const byMtimeDesc = (a, b) => fs.statSync(path.join(ARTIFACTS_DIR, b)).mtimeMs - fs.statSync(path.join(ARTIFACTS_DIR, a)).mtimeMs;
+  const withManifest = entries.filter(e => fs.existsSync(path.join(ARTIFACTS_DIR, e, "evidence-manifest.json"))).sort(byMtimeDesc);
+  const withoutManifest = entries.filter(e => !fs.existsSync(path.join(ARTIFACTS_DIR, e, "evidence-manifest.json"))).sort(byMtimeDesc);
+  return (withManifest.length > 0 ? withManifest[0] : withoutManifest[0]);
+}
+
+function resolveGateId(id) {
+  return id === "migrations" ? "migrations_check" : id;
+}
+
+function readEvidenceManifest(entry) {
+  const manifestPath = path.join(ARTIFACTS_DIR, entry, "evidence-manifest.json");
+  if (!fs.existsSync(manifestPath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+  } catch {
+    return null;
+  }
+}
+
+function deriveCompletionClaim(manifest) {
+  if (!manifest || !manifest.gatesRun) return false;
+  const gates = manifest.gatesRun;
+  const allRequiredPass = REQUIRED_ERROR_GATES.every(g => {
+    const gate = gates[g];
+    return gate && gate.status === "pass";
+  });
+  if (!allRequiredPass) return false;
+  if (manifest.riskLevel === "HIGH") {
+    const hasEscalation = fs.existsSync(path.join(ARTIFACTS_DIR, manifest.change_id || "", "escalation-report.md"))
+      || fs.existsSync(path.join(ARTIFACTS_DIR, latestEvidenceEntry(), "escalation-report.md"));
+    if (!hasEscalation) return false;
+  }
+  return true;
+}
+
+function deriveCompletionClaimFromRun(gatesRun, riskLevel, artifactEntry) {
+  const allRequiredPass = REQUIRED_ERROR_GATES.every(g => {
+    const gate = gatesRun[g];
+    return gate && gate.status === "pass";
+  });
+  if (!allRequiredPass) return false;
+  if (riskLevel === "HIGH") {
+    const manifest = artifactEntry ? readEvidenceManifest(artifactEntry) : null;
+    return Boolean(manifest && deriveCompletionClaim(manifest));
+  }
+  return true;
+}
+
+function checkEvidence() {
+  process.stdout.write(`  ⏳ Evidence manifest (completionClaim)... `);
+  const entry = latestEvidenceEntry();
+  if (!entry) {
+    process.stdout.write("❌ (no artifact entries found)\n");
+    return { passed: false, output: "No artifact entries found in production_artifacts/ — evidence manifest required." };
+  }
+  const manifest = readEvidenceManifest(entry);
+  if (!manifest) {
+    process.stdout.write(`❌ (missing evidence-manifest.json in ${entry})\n`);
+    return { passed: false, output: `Latest artifact entry "${entry}" has no evidence-manifest.json. "Sin evidencia, no hay terminación."` };
+  }
+  const claimable = deriveCompletionClaim(manifest);
+  if (!claimable) {
+    process.stdout.write(`❌ (completionClaim=false in ${entry})\n`);
+    return { passed: false, output: `evidence-manifest.json in "${entry}" has completionClaim=false. Required error gates must pass: ${REQUIRED_ERROR_GATES.join(", ")}.` };
+  }
+  process.stdout.write(`✅ (${entry}: completionClaim=true)\n`);
+  return { passed: true, output: `${entry}: evidence manifest válido, completionClaim=true` };
+}
+
+function readGlobalEvidence() {
+  try {
+    return JSON.parse(fs.readFileSync(EVIDENCE_FILE, "utf-8"));
+  } catch {
+    return null;
+  }
+}
+
+// ── Loop Engineering Metrics Check (--loop-metrics) ───────────────────────────
+// G1 (Loop Engineering): reporta la tendencia del loop de desarrollo acumulada
+// en `.validation/loop-metrics.json` (rework rate, gates fallados, escalamientos).
+
+const LOOP_METRICS_FILE = process.env.LOOP_METRICS_FILE || path.join(VALIDATION_DIR, "loop-metrics.json");
+const LOOP_REWORK_THRESHOLD = parseFloat(process.env.LOOP_REWORK_THRESHOLD || "1.5");
+
+function checkLoopMetrics() {
+  process.stdout.write(`  ⏳ Loop metrics (rework/duracion)... `);
+  try {
+    const raw = fs.readFileSync(LOOP_METRICS_FILE, "utf-8");
+    const data = JSON.parse(raw);
+    const events = Array.isArray(data.events) ? data.events : [];
+    if (events.length === 0) {
+      process.stdout.write("ℹ️  (sin eventos — usa scripts/loop-metrics.js --record al cerrar workflows)\n");
+      return { passed: true, output: "Loop metrics: sin eventos registrados aún." };
+    }
+    const total = events.length;
+    const totalIterations = events.reduce((s, e) => s + (e.iterations || 1), 0);
+    const totalGatesFailed = events.reduce((s, e) => s + (e.gatesFailed || 0), 0);
+    const escalations = events.filter((e) => e.escalated).length;
+    const reworkRate = (totalIterations / total).toFixed(2);
+    const blocked = totalIterations / total > LOOP_REWORK_THRESHOLD;
+    const line = `(${total} eventos, rework ${reworkRate}/ev, gatesFail ${totalGatesFailed}, escalados ${escalations})`;
+    if (blocked) {
+      process.stdout.write(`❌ ${line} — rework ${reworkRate} supera el umbral ${LOOP_REWORK_THRESHOLD}\n`);
+      return {
+        passed: false,
+        output: `Loop metrics: rework rate ${reworkRate} supera el umbral ${LOOP_REWORK_THRESHOLD} (${total} eventos, gatesFail ${totalGatesFailed}, escalados ${escalations}). Reporte completo: node scripts/loop-metrics.js --report`,
+      };
+    }
+    process.stdout.write(`✅ ${line}\n`);
+    return {
+      passed: true,
+      output: `Loop metrics: ${total} eventos, rework ${reworkRate}/ev, gatesFail ${totalGatesFailed}, escalados ${escalations}. Reporte completo: node scripts/loop-metrics.js --report`,
+    };
+  } catch {
+    process.stdout.write("ℹ️  (sin acumulador todavía)\n");
+    return { passed: true, output: "Loop metrics: no loop-metrics.json (se creará con --record)." };
+  }
+}
+
 // ── Main ────────────────────────────────────────────────────────────────────
 
-function main() {
+async function main() {
   const args = process.argv.slice(2);
 
   // ── Just show status ────────────────────────────────────────────────────
@@ -533,21 +738,18 @@ function main() {
   const runSecurity = runAll || args.includes("--security");
   const runFileSize = runAll || args.includes("--file-size");
   const runCoverageCheck = runAll || args.includes("--coverage");
+  const runEvidence = runAll || args.includes("--evidence");
+  const runLoopMetrics = runAll || args.includes("--loop-metrics");
 
   // ── Auto-fix step ────────────────────────────────────────────────────────
   const runFix = args.includes("--fix");
   if (runFix) {
     console.log("  🛠️  Running eslint --fix...");
-    try {
-      execSync("pnpm run lint --fix", {
-        cwd: PROJECT_ROOT,
-        encoding: "utf-8",
-        stdio: ["pipe", "pipe", "pipe"],
-        timeout: 60_000,
-      });
+    const fixRes = await runGateCommand("pnpm run lint --fix", 60_000);
+    if (fixRes.exitCode === 0 && !fixRes.killed) {
       console.log("  ✅ eslint --fix completed");
-    } catch (err) {
-      const msg = (err.stderr || err.stdout || "").trim().split("\n").slice(-5).join("\n");
+    } else {
+      const msg = (fixRes.stdout + fixRes.stderr).trim().split("\n").slice(-5).join("\n");
       console.log(`  ⚠️  eslint --fix had issues (non-blocking):\n      ${msg}`);
     }
   }
@@ -566,8 +768,14 @@ function main() {
   if (runAuditDeps) gatesToRun.push(GATES[10]);
   if (runEnvVars) gatesToRun.push(GATES[11]);
 
+  const extraChecks = [];
+  if (runSecurity) extraChecks.push("Security headers");
+  if (runEvidence) extraChecks.push("Evidence manifest");
+  if (runCoverageCheck) extraChecks.push("Coverage regression");
+  if (runLoopMetrics) extraChecks.push("Loop metrics");
+
   console.log("\n🔍 Validation Harness");
-  console.log("  Gates to run:", gatesToRun.length);
+  console.log("  Gates to run:", gatesToRun.length + extraChecks.length);
   console.log("");
 
   // ── Run each gate ──────────────────────────────────────────────────────
@@ -580,7 +788,7 @@ function main() {
   const warningGates = [];
 
   for (const gate of gatesToRun) {
-    const result = runGate(gate);
+    const result = await runGate(gate);
     results[gate.id] = result.passed ? "pass" : "fail";
     gateResultsMeta[gate.id] = { exitCode: result.exitCode ?? null, durationMs: result.durationMs ?? null, testCount: result.testCount ?? null, testDelta: result.testDelta ?? null };
     if (result.passed) {
@@ -644,7 +852,7 @@ function main() {
 
   // Run Coverage regression check
   if (runCoverageCheck) {
-    const covResult = checkCoverage();
+    const covResult = await checkCoverage();
     results["coverage_check"] = covResult.passed ? "pass" : "fail";
     if (covResult.passed) {
       passed++;
@@ -654,28 +862,97 @@ function main() {
     }
   }
 
+  // ── Evidence manifest check ─────────────────────────────────────────────
+  if (runEvidence) {
+    const evResult = checkEvidence();
+    results["evidence_check"] = evResult.passed ? "pass" : "fail";
+    if (evResult.passed) {
+      passed++;
+    } else {
+      failed++;
+      failedGates.push({ id: "evidence_check", label: "Evidence manifest", output: evResult.output });
+    }
+  }
+
+  // ── Loop engineering metrics check ──────────────────────────────────────
+  if (runLoopMetrics) {
+    const lmResult = checkLoopMetrics();
+    if (lmResult.passed) {
+      results["loop_metrics"] = "pass";
+      warningGates.push({ id: "loop_metrics", label: "Loop metrics", output: lmResult.output });
+    } else {
+      results["loop_metrics"] = "fail";
+      failedGates.push({ id: "loop_metrics", label: "Loop metrics (rework rate)", output: lmResult.output });
+    }
+  }
+
   // ── Write status ────────────────────────────────────────────────────────
   const overallStatus = failed === 0 ? "pass" : "fail";
 
-  const status = {
-    status: overallStatus,
-    last_validated: new Date().toISOString(),
-    gates_passed: passed,
-    gates_failed: failed,
-    gates_warning: warnings,
-    failed_gates: failedGates.map(g => g.id),
-    warning_gates: warningGates.map(g => g.id),
-    gates_run: Object.keys(results),
-    test_coverage_delta: gateResultsMeta.unit_tests?.testDelta ?? null,
-    message:
-      failed === 0 && warnings === 0
-        ? `✅ All ${passed} gates passed.`
-        : failed === 0 && warnings > 0
-          ? `⚠️ All ${passed} gates passed, ${warnings} warning(s): ${warningGates.map(g => `[${g.id}] ${g.label}`).join(", ")}`
-          : `❌ ${failed} gate(s) failed, ${warnings} warning(s): ${failedGates.map(g => `[${g.id}] ${g.label}`).join(", ")}. Run /validate for details.`,
+  const sha = (() => {
+    try {
+      return execSync("git rev-parse HEAD", { cwd: PROJECT_ROOT, encoding: "utf-8" }).trim();
+    } catch {
+      return null;
+    }
+  })();
+  const env = process.env.CI ? "ci" : "local";
+  const gatesRun = {};
+  for (const gate of gatesToRun) {
+    const r = results[gate.id];
+    gatesRun[gate.id] = {
+      status: r === "pass" ? "pass" : r === "warning" ? "warning" : "fail",
+      command: gate.cmd,
+      exitCode: gateResultsMeta[gate.id]?.exitCode ?? null,
+      durationMs: gateResultsMeta[gate.id]?.durationMs ?? null,
+      testCount: gateResultsMeta[gate.id]?.testCount ?? null,
+      testDelta: gateResultsMeta[gate.id]?.testDelta ?? null,
+    };
+  }
+  for (const id of ["migrations_check", "snapshot_check", "security_check", "file_size", "coverage_check", "evidence_check", "loop_metrics"]) {
+    if (results[id]) {
+      gatesRun[id] = { status: results[id] === "warning" ? "warning" : results[id], command: null, exitCode: null, durationMs: null };
+    }
+  }
+  const evidence = {
+    timestamp: new Date().toISOString(),
+    sha,
+    env,
+    riskLevel: "LOW",
+    completionClaim: deriveCompletionClaimFromRun(gatesRun, "LOW", latestArtifactEntry()),
+    gatesRun,
   };
 
-  writeStatus(status);
+  // ── Guard de causa raíz ─────────────────────────────────────────────────
+  // Una corrida parcial NO debe pisar la evidencia completa previa.
+  const isCompleteRun = runAll || process.env.CI;
+  if (isCompleteRun) {
+    fs.mkdirSync(VALIDATION_DIR, { recursive: true });
+    fs.writeFileSync(EVIDENCE_FILE, JSON.stringify(evidence, null, 2) + "\n");
+
+    const status = {
+      status: overallStatus,
+      last_validated: new Date().toISOString(),
+      gates_passed: passed,
+      gates_failed: failed,
+      gates_warning: warnings,
+      failed_gates: failedGates.map(g => g.id),
+      warning_gates: warningGates.map(g => g.id),
+      risk_level: "LOW",
+      gates_run: Object.keys(gatesRun).filter(id => gatesRun[id].status !== "not-run"),
+      test_coverage_delta: gateResultsMeta.unit_tests?.testDelta ?? null,
+      message:
+        failed === 0 && warnings === 0
+          ? `✅ All ${passed} gates passed.`
+          : failed === 0 && warnings > 0
+            ? `⚠️ All ${passed} gates passed, ${warnings} warning(s): ${warningGates.map(g => `[${g.id}] ${g.label}`).join(", ")}`
+            : `❌ ${failed} gate(s) failed, ${warnings} warning(s): ${failedGates.map(g => `[${g.id}] ${g.label}`).join(", ")}. Run /validate for details.`,
+    };
+
+    writeStatus(status);
+  } else {
+    console.log("  ⏭️  Corrida parcial — evidence.json/status.json no actualizados");
+  }
 
   // ── Print summary ──────────────────────────────────────────────────────
   console.log("");
@@ -704,4 +981,7 @@ function main() {
   process.exit(overallStatus === "pass" ? 0 : 1);
 }
 
-main();
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

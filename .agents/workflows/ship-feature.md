@@ -68,8 +68,21 @@ After completion:
 
 - validar acceptance criteria
 - correr regresión del dominio afectado
-- validar artifact completeness (incluyendo ponytail-review-report.md)
+- validar artifact completeness (incluyendo ponytail-review-report.md y evidence-manifest.json)
 - generar production_artifacts definidos
+
+## 8. Post-Flight — Generar evidence-manifest.json
+
+### Paso obligatorio — Generar evidence-manifest.json
+
+El orquestador DEBE generar `production_artifacts/<entry>/evidence-manifest.json` al cierre del workflow:
+
+1. Derivar de `.validation/evidence.json` (gatesRun + completionClaim + riskLevel) o del último `--all` del harness.
+2. Usar la plantilla `.agents/templates/evidence-manifest.template.json`.
+3. Incluir TODOS los error-gates: typecheck, lint, unit_tests, build, secrets, sast, migrations (y migrations_check como alias — el harness acepta ambos; usa migrations_check que es el id canónico que escribe el harness, y si el risk_policy exige `migrations` el harness ya lo resuelve con resolveGateId).
+4. `completionClaim` se deriva (todos los error-gates en pass); si HIGH risk, exigir escalation-report.md.
+5. Verificar que el entry del change_id es el último de `production_artifacts/` (si no, el gate --evidence validará otro entry).
+6. Registrar métricas del loop: `node scripts/loop-metrics.js --start <change_id>` al abrir el workflow y `node scripts/loop-metrics.js --finish <change_id> --iterations <n>` al cerrarlo (computa la duración real del loop).
 
 Reglas:
 - nunca asumir que una ruta privada admite ACTIVE si no fue definido explícitamente

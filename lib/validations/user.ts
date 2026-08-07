@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { emailSchema } from "@/lib/auth/schemas";
 
 export const userAdminUpdateSchema = z.object({
   firstName: z.string().min(1, "El nombre es requerido"),
@@ -10,7 +11,7 @@ export const userAdminUpdateSchema = z.object({
 });
 
 export const adminCreateUserSchema = z.object({
-  email: z.string().email("Email inválido"),
+  email: emailSchema,
   firstName: z.string().min(1, "El nombre es requerido"),
   lastName: z.string().min(1, "El apellido es requerido"),
   phone: z.string().min(7, "El teléfono es requerido"),

@@ -40,6 +40,13 @@ async function validateCredentials(email: string, password: string) {
       return null;
     }
 
+    // P1 (fix): el authorize es el punto único de verdad del login. Un usuario
+    // LOCKED no debe poder autenticarse por credenciales (el route /api/auth/signin
+    // lo bloqueaba antes; ahora también se bloquea aquí).
+    if (user.status === 'LOCKED') {
+      return null;
+    }
+
     const passwordsMatch = await bcrypt.compare(password, user.passwordHash);
 
     if (!passwordsMatch) {

@@ -75,6 +75,16 @@ Si status = "pass" o "none":
   - CONTINUAR con el workflow.
 ```
 
+## 0.55 Producción → Dev (Gap 3 Loop Engineering — G5 triage autónomo)
+
+Si `SENTRY_AUTH_TOKEN` o `VERCEL_TOKEN` están disponibles, ejecutar el triage de producción ANTES del triage de errores:
+
+```bash
+node scripts/sentry-triage.js --days 7
+```
+
+Esto genera `production_artifacts/YYYY-MM-DD-sentry-triage/problems-triage.md` con issues de Sentry + logs de Vercel, severidad y perfil sugerido. **Los issues critical/high se incluyen POR DEFECTO en el alcance del triage de @qa-fix** (G5 triage autónomo): si el triage reporta issues critical/high, el Step 1 @qa-fix DEBE considerarlos como parte del alcance, no solo sugerirlo. Si no hay tokens, el paso se omite sin bloquear.
+
 ## 1. @qa-fix — Triage de errores
 
 Invoca:
@@ -254,6 +264,8 @@ Después de @qa-release, ejecutar el validation gate:
 task(description="Post-flight validation gate", subagent_type="qa-validator", prompt="
   Actúa como @qa-validator. Sigue las reglas de AGENTS.md para @qa-validator.
   node scripts/validate-harness.js --all
+  (NOTA: --all tarda 5-6 min; pasar timeout explícito amplio en el bash tool para
+  no huérfanar el harness a los 120s — ver patrón "Procesos node huérfanos".)
 
   Genera production_artifacts/YYYY-MM-DD-fix-problems/91-gate-results.json con change_class='fix'
   Genera production_artifacts/YYYY-MM-DD-fix-problems/90-metrics.json con change_class='fix'
@@ -262,6 +274,16 @@ task(description="Post-flight validation gate", subagent_type="qa-validator", pr
   Reporta al usuario el resultado de la validación final.
 ")
 ```
+
+### Paso obligatorio — Generar evidence-manifest.json
+
+El orquestador DEBE generar `production_artifacts/<entry>/evidence-manifest.json` al cierre del workflow:
+
+1. Derivar de `.validation/evidence.json` (gatesRun + completionClaim + riskLevel) o del último `--all` del harness.
+2. Usar la plantilla `.agents/templates/evidence-manifest.template.json`.
+3. Incluir TODOS los error-gates: typecheck, lint, unit_tests, build, secrets, sast, migrations (y migrations_check como alias — el harness acepta ambos; usa migrations_check que es el id canónico que escribe el harness, y si el risk_policy exige `migrations` el harness ya lo resuelve con resolveGateId).
+4. `completionClaim` se deriva (todos los error-gates en pass); si HIGH risk, exigir escalation-report.md.
+5. Verificar que el entry del change_id es el último de `production_artifacts/` (si no, el gate --evidence validará otro entry).
 
 ## 6. Pattern Detection (auto-update, solo Tier M/L)
 
