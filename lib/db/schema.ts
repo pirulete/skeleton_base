@@ -1,7 +1,13 @@
-import { pgTable, text, timestamp, uuid, varchar, json, integer, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, pgEnum, index } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN']);
+
+export const marketingStatusEnum = pgEnum('marketing_status', ['draft', 'published']);
+
+export const marketingBlockTypeEnum = pgEnum('marketing_block_type', [
+  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'
+]);
 
 export const userStatusValues = ['TEMPORARY', 'ACTIVE', 'LOCKED'] as const;
 export type UserStatus = (typeof userStatusValues)[number];
@@ -55,6 +61,79 @@ export const auditLogs = pgTable("audit_logs", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
+// ---------------------------------------------------------------------------
+// Marketing CMS (v0.1)
+// ---------------------------------------------------------------------------
+
+export const marketingPages = pgTable("marketing_pages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 200 }).notNull().unique(),
+  title: varchar("title", { length: 200 }).notNull(),
+  seoTitle: varchar("seo_title", { length: 200 }),
+  seoDescription: text("seo_description"),
+  status: marketingStatusEnum("status").notNull().default('draft'),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const marketingSections = pgTable("marketing_sections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pageId: uuid("page_id").notNull().references(() => marketingPages.id, { onDelete: "cascade" }),
+  blockType: marketingBlockTypeEnum("block_type").notNull(),
+  config: jsonb("config").notNull(),
+  sortOrder: integer("sort_order").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("marketing_sections_page_sort_idx").on(table.pageId, table.sortOrder),
+]);
+
+export const marketingPosts = pgTable("marketing_posts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 200 }).notNull().unique(),
+  title: varchar("title", { length: 200 }).notNull(),
+  excerpt: text("excerpt"),
+  content: jsonb("content").notNull(),
+  coverImage: varchar("cover_image", { length: 500 }),
+  publishedAt: timestamp("published_at"),
+  status: marketingStatusEnum("status").notNull().default('draft'),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const marketingCategories = pgTable("marketing_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 200 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const marketingProducts = pgTable("marketing_products", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 200 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+  compareAtPrice: numeric("compare_at_price", { precision: 10, scale: 2 }),
+  images: jsonb("images"),
+  categoryId: uuid("category_id").references(() => marketingCategories.id, { onDelete: "set null" }),
+  status: marketingStatusEnum("status").notNull().default('draft'),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("marketing_products_category_idx").on(table.categoryId),
+]);
+
+export const marketingSettings = pgTable("marketing_settings", {
+  key: varchar("key", { length: 100 }).primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   auditLogs: many(auditLogs),
@@ -71,5 +150,27 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
   user: one(users, {
     fields: [auditLogs.userId],
     references: [users.id],
+  }),
+}));
+
+export const marketingPagesRelations = relations(marketingPages, ({ many }) => ({
+  sections: many(marketingSections),
+}));
+
+export const marketingSectionsRelations = relations(marketingSections, ({ one }) => ({
+  page: one(marketingPages, {
+    fields: [marketingSections.pageId],
+    references: [marketingPages.id],
+  }),
+}));
+
+export const marketingCategoriesRelations = relations(marketingCategories, ({ many }) => ({
+  products: many(marketingProducts),
+}));
+
+export const marketingProductsRelations = relations(marketingProducts, ({ one }) => ({
+  category: one(marketingCategories, {
+    fields: [marketingProducts.categoryId],
+    references: [marketingCategories.id],
   }),
 }));

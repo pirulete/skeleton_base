@@ -1,14 +1,39 @@
 {
-  "status": "pass",
-  "last_validated": "2026-08-03T00:03:45.002Z",
-  "gates_passed": 1,
-  "gates_failed": 0,
-  "gates_warning": 0,
-  "failed_gates": [],
-  "warning_gates": [],
-  "gates_run": [
-    "unit_tests"
+  "status": "fail",
+  "last_validated": "2026-08-10T03:56:58.373Z",
+  "gates_passed": 15,
+  "gates_failed": 2,
+  "gates_warning": 1,
+  "failed_gates": [
+    "build",
+    "evidence_check"
   ],
-  "test_coverage_delta": 0,
-  "message": "✅ All 1 gates passed."
+  "warning_gates": [
+    "env_vars",
+    "loop_metrics"
+  ],
+  "risk_level": "LOW",
+  "gates_run": [
+    "typecheck",
+    "lint",
+    "unit_tests",
+    "api_tests",
+    "e2e_tests",
+    "build",
+    "secrets",
+    "sast",
+    "api_integration",
+    "code_review",
+    "audit_deps",
+    "env_vars",
+    "migrations_check",
+    "snapshot_check",
+    "security_check",
+    "file_size",
+    "coverage_check",
+    "evidence_check",
+    "loop_metrics"
+  ],
+  "test_coverage_delta": 91,
+  "message": "❌ 2 gate(s) failed, 1 warning(s): [build] Build, [evidence_check] Evidence manifest. Run /validate for details."
 }

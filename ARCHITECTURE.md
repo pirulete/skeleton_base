@@ -36,23 +36,37 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 
 ## Estructura de Carpetas
 
-- `app/(public)` — páginas públicas (landing, login, register)
+- `app/(public)` — páginas públicas (landing, login, register, blog, shop, `/[slug]` dinámicas)
 - `app/(app)` — área privada autenticada (dashboard, settings)
 - `app/admin` — back-office (requiere `validateAdmin`)
+  - `app/admin/marketing/` — CMS de marketing (pages, blog, products, categories, settings)
 - `app/api/` — route handlers
   - `app/api/auth/` — endpoints de autenticación
   - `app/api/user/` — endpoints del usuario autenticado
+  - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit)
   - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
+    - `app/api/admin/marketing/` — CRUD del CMS (pages, sections, blog, products, categories, settings, revalidate)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
+  - `components/marketing/` — render público del CMS: `blocks/` (10 block types), `block-renderer.tsx`, `block-states.tsx`, `post-content.tsx`
+  - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
+  - `components/admin/marketing/` — editor admin del CMS (Stack Builder, forms, listados)
   - `components/preview/` — mockups efímeros (se eliminan al implementar)
 - `hooks/` — hooks custom
 - `lib/` — lógica de negocio
-  - `lib/db/` — schema Drizzle + queries
+  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS)
+  - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder
   - `lib/auth/` — guards, validaciones, schemas
   - `lib/audit/` — helpers de auditoría
   - `lib/api-docs/` — spec OpenAPI de endpoints
   - `lib/rate-limit.ts` — rate limiting por IP
+
+### Caché del CMS de Marketing
+- Las queries Drizzle (`lib/db/queries/marketing/*`) son puras y NO cachean.
+- La caché vive en `lib/marketing/cache.ts`: `unstable_cache` con tags (`pages:${slug}`, `posts`, `products`, `settings`, `navigation`) y TTL fallback 300s.
+- Toda mutación admin revalida los tags de la entidad afectada vía `revalidateTag` (helper `invalidateForEntity`); invalidación manual: `POST /api/admin/marketing/revalidate`.
+- Slugs reservados para `/[slug]`: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings).
+- Esquema de DB: enums `marketing_status` (draft/published) y `marketing_block_type` (10 block types); tablas `marketing_pages`, `marketing_sections` (FK page cascade, índice page_id+sort_order), `marketing_posts`, `marketing_products` (FK categoría set null, índice category_id, `price` numeric → string en pg), `marketing_categories`, `marketing_settings` (PK key). Migración baseline: `drizzle/0000_*.sql`.
 - `tests/`
   - `tests/unit/` — Jest (`.test.ts`)
   - `tests/api/` — Playwright API (`.spec.ts`)

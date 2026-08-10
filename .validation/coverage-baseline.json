@@ -1,1 +1,9 @@
-{}
+{
+  "lib": {
+    "lines": 93.9,
+    "branches": 83.9,
+    "functions": 81,
+    "statements": 92.8,
+    "files": 13
+  }
+}

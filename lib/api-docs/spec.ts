@@ -1,3 +1,7 @@
+import { publicMarketingPaths } from './paths/public-marketing'
+import { adminMarketingPaths, adminMarketingTags } from './paths/admin-marketing'
+import { marketingSchemas } from './schemas/marketing'
+
 const spec = {
   openapi: '3.0.3',
   info: {
@@ -14,6 +18,7 @@ const spec = {
     { name: 'User', description: 'Endpoints del usuario autenticado: perfil' },
     { name: 'Public', description: 'Endpoints públicos sin autenticación' },
     { name: 'Admin', description: 'Panel administrativo: gestión de usuarios' },
+    { name: 'Marketing Public', description: 'Endpoints públicos del Marketing CMS (lectura cacheada + contact con rate limit)' },
     { name: 'Health', description: 'Health check del sistema' },
   ],
   paths: {
@@ -271,4 +276,16 @@ const spec = {
   },
 } as const
 
-export default spec
+// Composición por submódulos (Marketing CMS): paths + schemas se mantienen
+// en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
+const apiSpec = {
+  ...spec,
+  tags: [...spec.tags, adminMarketingTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths },
+  components: {
+    ...spec.components,
+    schemas: { ...spec.components.schemas, ...marketingSchemas },
+  },
+}
+
+export default apiSpec

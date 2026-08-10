@@ -43,3 +43,97 @@ El skeleton se mantiene sincronizado con el harness de StreetMove (proyecto fuen
 ### Variables de Entorno
 
 Ninguna nueva.
+
+## ✨ Marketing CMS: páginas de marketing genéricas editables desde admin (2026-08-08)
+
+> status: in-progress
+> release: v0.1
+> date: 2026-08-08
+> change_id: marketing-cms
+> module: admin+api+db+ui
+> tags: [cms, marketing, cache, admin, migration]
+
+### Problema
+
+El sitio público del skeleton es solo placeholders (login, register, home estática). Cada cliente whitelabel necesita landing pages, blog, catálogo y páginas informativas editables sin tocar código, y no existe CMS, layout público (header/footer) ni tablas de contenido de marketing.
+
+### Cambios de DB Implementados (Fase 1 · @db-engineer, 2026-08-09)
+
+- **Schema**: +2 enums (`marketing_status`, `marketing_block_type`), +6 tablas (`marketing_pages`, `marketing_sections`, `marketing_posts`, `marketing_products`, `marketing_categories`, `marketing_settings`), relations Drizzle, índices `(page_id, sort_order)` y `(category_id)`, FK sections→pages `onDelete cascade`, products→categories `onDelete set null`, slugs UNIQUE.
+- **Migración**: `drizzle/0000_narrow_puff_adder.sql` generada con `pnpm run db:generate` (baseline completo del repo: 10 tablas). `_journal.json` cronológico (idx 0). Sin SQL a mano ni custom SQL.
+- **Queries**: `lib/db/queries/marketing/` (pages, sections, posts, products, categories, settings) — puras sin caché; `getPageBySlug` batched (sin N+1); `reorderSections` batch con paso 1024; productos con left join a categoría; `price` documentado como string (numeric pg).
+- **Tests unit**: `tests/unit/marketing/schema.test.ts` + `queries.test.ts` — 44 tests verdes.
+- Docs: `production_artifacts/2026-08-08-marketing-cms/db-plan.md`, `migration-notes.md`.
+
+### Solución Propuesta (spec en `production_artifacts/2026-08-08-marketing-cms/feature-spec.md`)
+
+- 6 tablas nuevas (`marketing_pages`, `marketing_sections`, `marketing_posts`, `marketing_products`, `marketing_categories`, `marketing_settings`) con 10 block types (hero, features_grid, pricing, testimonials, cta_banner, faq, contact_form, stats, product_grid, blog_list) validados con Zod.
+- Rutas públicas renderizadas desde DB con `unstable_cache` + `revalidateTag` (tags `pages:${slug}`, `posts`, `products`, `settings`, `navigation`; TTL fallback 300s).
+- Admin panel `/admin/marketing/` (pages + editor de secciones con reorder, blog, products + categories, settings) protegido con `validateAdmin` + auditoría.
+- Cero dependencias nuevas (Next.js nativo + Drizzle + UI kit existente).
+
+### Archivos Modificados (plan)
+
+- `lib/db/schema.ts`, `lib/db/queries/` — tablas y queries marketing
+- `lib/marketing/` — schemas Zod, cache helpers, reserved-slugs
+- `app/(public)/layout.tsx`, `app/page.tsx`, `app/blog/*`, `app/shop/*`, `app/[slug]/page.tsx`
+- `components/marketing/blocks/*` — 10 componentes de bloque
+- `app/api/public/*`, `app/api/admin/marketing/*`
+- `app/admin/marketing/*` — CRUD UI
+
+### Tests (plan)
+
+- `tests/unit/marketing/` — schemas Zod, queries, cache/revalidate, slugs reservados, reorder
+- `tests/api/admin/marketing/` — guards 401/403
+- `tests/api/*-happy.spec.ts` — happy-path con SQL real por endpoint
+- `tests/e2e/` — 1 público (home desde DB + navegación) + 1 admin (crear/publicar/verificar)
+
+### Cambios de App/Dashboard Implementados (Fase 2-3 · @app-engineer, 2026-08-09)
+
+- **Schemas Zod** (`lib/marketing/schemas/`): 10 block types + entidades (page/post/product/category/settings/contact). Anti-XSS: se prohíben esquemas `javascript:`/`data:`/`vbscript:` en href e imágenes (solo http(s)); `parseBlockConfig` para validación/registry.
+- **Cache** (`lib/marketing/cache.ts`): `unstable_cache` + tags (`pages:${slug}`, `posts`, `products`, `settings`, `navigation`) + TTL 300s; `invalidateForEntity` y `revalidateMarketing` (firma Next 16 `revalidateTag(tag, { expire })`).
+- **Reserved slugs**: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings, home) + `isReservedSlug()`.
+- **UI wrappers**: `aspect-ratio`, `separator`, `navigation-menu` (Radix) y `carousel` (embla, accesible, con `orientation` en contexto).
+- **10 blocks** (`components/marketing/blocks/`): hero, features_grid, pricing, testimonials (carousel), cta_banner, faq, contact_form (client, POST `/api/public/contact`), stats, product_grid y blog_list (client, consumen la API pública cacheada para poder renderizarse también en el preview admin con un solo renderer). Estados loading/empty/error (`block-states.tsx`); error en preview admin con `showErrors`.
+- **Layout público** (`components/layout/`): `header.tsx` (client, nav desktop con navigation-menu + drawer móvil vaul, fallback mínimo si CMS vacío), `footer.tsx`, `nav-menu.tsx`.
+- **Rutas públicas**: `app/(public)/layout.tsx` con header/footer dinámicos desde `getCachedNavigation`; `page.tsx` renderiza `home` desde DB con fallback al hero estático; `[slug]/page.tsx` (reserved → notFound + `generateMetadata`); `blog/page.tsx`, `blog/[slug]/page.tsx` (contenido tipográfico validado con Zod), `shop/page.tsx`, `shop/[slug]/page.tsx`; `loading.tsx` con `BlockSkeleton`.
+- **API pública** (`app/api/public/`): `pages/[slug]`, `posts`, `posts/[slug]`, `products`, `products/[slug]`, `settings/navigation` (GET cacheadas con `Cache-Control: public, s-maxage=300`) y `contact` (POST, Zod + rate limit `checkPublicRateLimit`).
+- **Seed local**: `scripts/seed-marketing.ts` (`pnpm run seed:marketing`) — home publicada con 4 secciones, settings, categoría + 2 productos, 2 posts.
+- **API docs**: `lib/api-docs/paths/public-marketing.ts` + `schemas/marketing.ts` compuestos en `spec.ts` (tag `Marketing Public`).
+
+### Tests (Fase 2-3)
+
+- `tests/unit/marketing/schemas.test.ts` — 10 blockTypes válidos/inválidos + entidades + anti-XSS (47 tests con cache.test.ts)
+- `tests/unit/marketing/cache.test.ts` — tags/TTL correctos, `invalidateForEntity`, `revalidateMarketing`, defaults de navigation
+- `tests/api/public/marketing-happy.spec.ts` — happy-path con SQL real de endpoints públicos (requiere seed + servidor; data-dependent tests se skipean si no hay seed)
+
+### Cambios de Admin Implementados (Fase 4 · @admin-engineer, 2026-08-09)
+
+- **API admin** (`app/api/admin/marketing/`, 12 rutas): CRUD de `pages`, `pages/[id]` (con secciones), `sections` (POST add / PUT reorder con paso 1024), `sections/[sectionId]` (PATCH/DELETE), `blog`, `blog/[id]`, `products`, `products/[id]`, `categories`, `categories/[id]`, `settings` (GET/PATCH upsert por key), `revalidate` (tags whitelist). Todas con `guardAdmin` server-side + auditoría (`auditCreate/Update/Delete`, `auditAdminAction` para revalidate) + Zod en body + `invalidateForEntity`/`revalidateMarketing` tras mutaciones.
+- **Home guard**: no renombrar ni borrar la página `home` publicada si es la única publicada (400).
+- **Config de bloque validada** contra `BLOCK_TYPE_REGISTRY` en POST/PATCH de secciones (400 si shape inválido).
+- **Slug checks**: reservados (`isReservedSlug` → 400) y duplicados (409).
+- **Admin UI** (`app/admin/marketing/` + `components/admin/marketing/`): layout con sidebar (Pages/Blog/Products/Categories/Settings), listados con Table + Badge estado + publish/unpublish + AlertDialog delete; Stack Builder de página (Tabs Editar/Preview, preview con `<BlockRenderer showErrors>`), `section-stack` con DnD nativo HTML5 + botones up/down, `section-editor` + `section-type-forms/` (10 forms por blockType sobre primitivas compartidas), `post-editor` (bloques heading/paragraph/list), `product-editor` (categorías en Select), `category-manager`, `settings-form` (siteName/logo/navLinks/footerLinks). Feedback con Sonner.
+- **Hook** `hooks/use-admin-fetch.ts`: fetch con loading/error/reload compliant con `react-hooks/set-state-in-effect`.
+- **API docs**: `lib/api-docs/paths/admin-marketing.ts` (14 paths) + schemas admin en `schemas/marketing.ts`, compuestos en `spec.ts` con tag `Marketing Admin`.
+
+### Tests (Fase 4)
+
+- `tests/api/admin/marketing/guard.spec.ts` — 401 (sin sesión) y 403 (sesión USER) en los 26 endpoints admin
+- `tests/api/admin/marketing/pages-happy.spec.ts` — CRUD páginas + secciones + reorder + home guard + 409/400 + revalidate (SQL real)
+- `tests/api/admin/marketing/blog-happy.spec.ts` — CRUD posts + content inválido 400 + 409 (SQL real)
+- `tests/api/admin/marketing/products-happy.spec.ts` — CRUD categorías + productos + FK SET NULL al borrar categoría (SQL real)
+- Helper `tests/api/admin/marketing/helpers.ts` — crea usuarios ADMIN/USER (bcrypt+pg), sesión Auth.js (csrf+callback), cleanup hermético por test
+
+### Variables de Entorno
+
+Ninguna nueva.
+
+### QA Release (2026-08-09 · @qa-release) — ⚠️ REJECTED
+
+> Validación en `production_artifacts/2026-08-08-marketing-cms/release-report.md`, `test-matrix.md`, `acceptance-criteria.md`.
+
+- **AC PASS**: AC1 DB+unit tests (88 unit marketing, 123 total verdes), AC2 API pública+caché (unstable_cache + tags + TTL 300), AC3 API admin protegida (guardAdmin + auditoría + Zod, 12 rutas), AC6 invalidación (revalidateTag + revalidate manual).
+- **AC FAIL**: AC4 rutas públicas sin E2E (`tests/e2e/` vacío), AC5 admin panel sin E2E admin, AC7 contact sin test 429 rate limit, AC8 build falla en prerender público sin `DATABASE_URL` (layout introdujo dependencia de DB en build para páginas antes estáticas; `RESEND_API_KEY` es fallo pre-existente del baseline auth).
+- **Cobertura**: lib 93.9%, gate `--coverage` PASS (sin regresión >3%).
+- **Acciones para aprobar**: crear `tests/e2e/marketing-public.spec.ts` + `marketing-admin.spec.ts`, test 429 en contact, opcional fallback del layout si DB no responde, y re-ejecutar harness `--all` con `DATABASE_URL` real (api_integration).

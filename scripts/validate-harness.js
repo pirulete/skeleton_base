@@ -110,7 +110,7 @@ function killProcessTree(child) {
   try {
     process.kill(-child.pid, "SIGTERM");
   } catch {
-    try { child.kill("SIGTERM"); } catch {}
+    try { child.kill("SIGTERM"); } catch { /* process already dead */ }
   }
 }
 
@@ -593,6 +593,7 @@ function latestEvidenceEntry() {
   return (withManifest.length > 0 ? withManifest[0] : withoutManifest[0]);
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- utility for evidence manifest gate ID resolution
 function resolveGateId(id) {
   return id === "migrations" ? "migrations_check" : id;
 }
@@ -657,6 +658,7 @@ function checkEvidence() {
   return { passed: true, output: `${entry}: evidence manifest válido, completionClaim=true` };
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- utility for reading global evidence file
 function readGlobalEvidence() {
   try {
     return JSON.parse(fs.readFileSync(EVIDENCE_FILE, "utf-8"));

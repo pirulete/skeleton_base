@@ -1,6 +1,31 @@
 import Link from "next/link"
 
-export default function HomePage() {
+import { getCachedPage } from "@/lib/marketing/cache"
+import { BlockRenderer } from "@/components/marketing/block-renderer"
+
+export const dynamic = "force-dynamic"
+
+/**
+ * Home data-driven: renderiza la página publicada con slug "home" desde la DB.
+ * Si no existe → fallback al hero estático (retrocompatibilidad).
+ */
+export default async function HomePage() {
+  const data = await getCachedPage("home")
+
+  if (!data) {
+    return <StaticFallback />
+  }
+
+  return (
+    <div>
+      {data.sections.map((section) => (
+        <BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />
+      ))}
+    </div>
+  )
+}
+
+function StaticFallback() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-6 px-6 text-center">
       <h1 className="text-4xl font-bold">Página Pública</h1>
