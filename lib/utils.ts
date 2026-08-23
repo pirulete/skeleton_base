@@ -13,6 +13,13 @@ export function escapeCsvField(value: string | number): string {
   return str
 }
 
+/** Formatea bytes a KB/MB legibles (ej: 342 KB, 1.2 MB). */
+export function formatDocumentBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
 export function downloadCsv(content: string, filename: string): void {
   const bom = '\uFEFF'
   const csvContent = bom + content

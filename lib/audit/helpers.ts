@@ -244,3 +244,71 @@ export function extractRequestContext(request: Request) {
 
   return { ipAddress, userAgent };
 }
+
+/**
+ * Registrar upload de foto de perfil (AVATAR_UPLOADED)
+ */
+export async function auditAvatarUploaded(
+  userId: string,
+  avatarUrl: string,
+  context: AuditContext
+) {
+  return await createAuditLog('AVATAR_UPLOADED', 'user', userId, {
+    userId,
+    newValues: { avatarUrl },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    metadata: { profile: true, action: 'avatar_uploaded', ...context.metadata },
+  });
+}
+
+/**
+ * Registrar eliminación de foto de perfil (AVATAR_DELETED)
+ */
+export async function auditAvatarDeleted(
+  userId: string,
+  oldAvatarUrl: string | null,
+  context: AuditContext
+) {
+  return await createAuditLog('AVATAR_DELETED', 'user', userId, {
+    userId,
+    oldValues: { avatarUrl: oldAvatarUrl },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    metadata: { profile: true, action: 'avatar_deleted', ...context.metadata },
+  });
+}
+
+/**
+ * Registrar aceptación de T&C (TERMS_ACCEPTED)
+ */
+export async function auditTermsAccepted(
+  userId: string,
+  termsVersionId: string,
+  context: AuditContext,
+) {
+  return await createAuditLog('TERMS_ACCEPTED', 'terms_versions', termsVersionId, {
+    userId,
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    metadata: { terms: true, action: 'terms_accepted', ...context.metadata },
+  });
+}
+
+/**
+ * Registrar publicación de nueva versión de T&C (TERMS_VERSION_PUBLISHED)
+ */
+export async function auditTermsVersionPublished(
+  adminId: string,
+  termsVersionId: string,
+  versionNumber: number,
+  context: AuditContext,
+) {
+  return await createAuditLog('TERMS_VERSION_PUBLISHED', 'terms_versions', termsVersionId, {
+    userId: adminId,
+    newValues: { versionNumber },
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    metadata: { terms: true, action: 'terms_version_published', ...context.metadata },
+  });
+}

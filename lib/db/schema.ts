@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, pgEnum, index } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, pgEnum, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN']);
@@ -23,6 +23,7 @@ export const users = pgTable("users", {
   role: userRoleEnum("role").notNull().default('USER'),
   failedAttempts: integer("failed_attempts").notNull().default(0),
   emailVerifiedAt: timestamp("email_verified_at"),
+  avatarUrl: varchar("avatar_url", { length: 500 }),
   lastActivityAt: timestamp("last_activity_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -137,6 +138,7 @@ export const marketingSettings = pgTable("marketing_settings", {
 export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   auditLogs: many(auditLogs),
+  termsAcceptances: many(userTermsAcceptance),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -174,3 +176,56 @@ export const marketingProductsRelations = relations(marketingProducts, ({ one })
     references: [marketingCategories.id],
   }),
 }));
+
+// ---------------------------------------------------------------------------
+// Terms & Conditions (v0.2 — streetmove-sync-port)
+// ---------------------------------------------------------------------------
+
+export const termsVersions = pgTable("terms_versions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  versionNumber: integer("version_number").notNull().unique(),
+  title: varchar("title", { length: 255 }).notNull(),
+  content: text("content").notNull(),
+  summary: text("summary"),
+  isCurrent: integer("is_current").notNull().default(0),
+  isBlocking: integer("is_blocking").notNull().default(1),
+  publishedAt: timestamp("published_at"),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const userTermsAcceptance = pgTable("user_terms_acceptance", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  termsVersionId: uuid("terms_version_id").notNull().references(() => termsVersions.id, { onDelete: "cascade" }),
+  acceptedAt: timestamp("accepted_at").notNull().defaultNow(),
+  ipAddress: varchar("ip_address", { length: 45 }),
+  userAgent: text("user_agent"),
+}, (t) => [
+  uniqueIndex("idx_user_terms_unique").on(t.userId, t.termsVersionId),
+]);
+
+export const termsVersionsRelations = relations(termsVersions, ({ one, many }) => ({
+  creator: one(users, {
+    fields: [termsVersions.createdBy],
+    references: [users.id],
+  }),
+  acceptances: many(userTermsAcceptance),
+}));
+
+export const userTermsAcceptanceRelations = relations(userTermsAcceptance, ({ one }) => ({
+  user: one(users, {
+    fields: [userTermsAcceptance.userId],
+    references: [users.id],
+  }),
+  termsVersion: one(termsVersions, {
+    fields: [userTermsAcceptance.termsVersionId],
+    references: [termsVersions.id],
+  }),
+}));
+
+export type TermsVersion = typeof termsVersions.$inferSelect;
+export type NewTermsVersion = typeof termsVersions.$inferInsert;
+export type UserTermsAcceptance = typeof userTermsAcceptance.$inferSelect;
+export type NewUserTermsAcceptance = typeof userTermsAcceptance.$inferInsert;

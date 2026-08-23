@@ -9,6 +9,8 @@ declare module "next-auth" {
       status: string
       role: string
       phone?: string
+      avatarUrl?: string | null
+      requiresTermsAcceptance?: boolean
     } & DefaultSession["user"]
   }
 
@@ -19,6 +21,7 @@ declare module "next-auth" {
     phone?: string
     status?: string
     role?: string
+    avatarUrl?: string | null
   }
 }
 
@@ -29,5 +32,7 @@ declare module "next-auth/jwt" {
     lastName?: string
     status?: string
     role?: string
+    avatarUrl?: string | null
+    requiresTermsAcceptance?: boolean
   }
 }

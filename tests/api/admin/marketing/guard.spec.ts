@@ -12,6 +12,18 @@ const USER_EMAIL = `guard-user-${Date.now()}@test.local`;
 const USER_PASSWORD = "TestPass123!";
 const ANY_ID = "00000000-0000-0000-0000-000000000000";
 
+let serverProbe: Promise<boolean> | null = null;
+
+/** Skip graceful si no hay servidor en BASE_URL (patrón tests/api/auth/helpers). */
+function serverUp(): Promise<boolean> {
+  if (!serverProbe) {
+    serverProbe = fetch(`${BASE_URL}/api/auth/csrf`, { signal: AbortSignal.timeout(2500) })
+      .then((res) => res.ok)
+      .catch(() => false);
+  }
+  return serverProbe;
+}
+
 const ENDPOINTS: Array<{ method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; url: string; body?: unknown }> = [
   { method: "GET", url: "/api/admin/marketing/pages" },
   { method: "POST", url: "/api/admin/marketing/pages", body: { slug: "x", title: "x" } },
@@ -43,6 +55,10 @@ const ENDPOINTS: Array<{ method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; ur
 ];
 
 test.describe("Guard admin marketing — 401 sin sesión", () => {
+  test.beforeEach(async () => {
+    test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+  });
+
   for (const ep of ENDPOINTS) {
     test(`${ep.method} ${ep.url} → 401`, async ({ request }) => {
       const res = await request.fetch(`${BASE_URL}${ep.url}`, {
@@ -61,6 +77,10 @@ test.describe("Guard admin marketing — 403 con sesión USER", () => {
   if (!HAS_DB) {
     test.skip("Requiere DATABASE_URL para crear sesión USER (SQL real)", () => {});
   } else {
+    test.beforeEach(async () => {
+      test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+    });
+
     test.beforeAll(async () => {
       await createUser({ role: "USER", email: USER_EMAIL, password: USER_PASSWORD });
     });

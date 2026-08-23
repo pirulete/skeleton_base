@@ -15,6 +15,16 @@ export async function getUserById(id: string) {
   });
 }
 
+export async function updateUserAvatar(userId: string, avatarUrl: string | null) {
+  return await db
+    .update(users)
+    .set({
+      avatarUrl,
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, userId));
+}
+
 // Crea usuario con estado TEMPORARY (requiere verificación de email)
 export async function createUser(
   email: string,

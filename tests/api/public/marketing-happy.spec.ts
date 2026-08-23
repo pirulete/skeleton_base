@@ -9,9 +9,22 @@ import { test, expect, request as pwRequest, type APIRequestContext } from "@pla
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
 
+let serverProbe: Promise<boolean> | null = null;
+
+/** Skip graceful si no hay servidor en BASE_URL (patrón tests/api/auth/helpers). */
+function serverUp(): Promise<boolean> {
+  if (!serverProbe) {
+    serverProbe = fetch(`${BASE_URL}/api/auth/csrf`, { signal: AbortSignal.timeout(2500) })
+      .then((res) => res.ok)
+      .catch(() => false);
+  }
+  return serverProbe;
+}
+
 let api: APIRequestContext;
 
 test.beforeAll(async () => {
+  test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
   api = await pwRequest.newContext({ baseURL: BASE_URL });
 });
 

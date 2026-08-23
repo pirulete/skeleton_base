@@ -9,6 +9,7 @@ export interface UserProfile {
   status: UserStatus
   role: 'USER' | 'ADMIN'
   emailVerifiedAt?: Date | null
+  avatarUrl?: string | null
   createdAt?: Date | null
 }
 

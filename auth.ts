@@ -2,12 +2,13 @@ import NextAuth, { type NextAuthConfig } from "next-auth";
 import { skipCSRFCheck } from "@auth/core";
 import Credentials from "next-auth/providers/credentials";
 import { z } from "zod";
-import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { users, sessions } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { emailSchema } from "@/lib/auth/schemas";
+import { isBcryptHash, comparePassword } from "@/lib/auth/password";
+import { requiresTermsAcceptance } from "@/lib/db/queries/terms";
 
 if (!process.env.NEXTAUTH_SECRET) {
   if (process.env.NODE_ENV === 'production') {
@@ -47,7 +48,18 @@ async function validateCredentials(email: string, password: string) {
       return null;
     }
 
-    const passwordsMatch = await bcrypt.compare(password, user.passwordHash);
+    // F3 (fix CredentialsSignin): validar que el hash sea bcrypt antes de compare.
+    // bcrypt.compare() lanza con hashes inválidos/corruptos; el guard permite
+    // distinguir "contraseña incorrecta" de "hash corrupto en DB".
+    if (!isBcryptHash(user.passwordHash)) {
+      console.error("[auth] Hash de contraseña inválido para usuario:", normalizedEmail,
+        "- prefix:", user.passwordHash ? user.passwordHash.slice(0, 4) : "(null)");
+      return null;
+    }
+
+    // F4 (fix CredentialsSignin): comparePassword loggea errores de bcrypt en
+    // lugar de tragar silenciosamente, y nunca lanza (false → CredentialsSignin).
+    const passwordsMatch = await comparePassword(password, user.passwordHash);
 
     if (!passwordsMatch) {
       console.log("[auth] Contraseña no coincide para:", normalizedEmail);
@@ -72,9 +84,13 @@ async function validateCredentials(email: string, password: string) {
       phone: user.phone || "",
       status: user.status,
       role: user.role,
+      avatarUrl: user.avatarUrl || null,
       sessionToken: sessionToken,
     };
-  } catch {
+  } catch (error) {
+    // F4 (fix CredentialsSignin): no tragar errores silenciosamente. Se loggea
+    // el error (incluye stack) pero NUNCA la contraseña — solo el email.
+    console.error("[auth] Error validando credenciales para:", email, error);
     return null;
   }
 }
@@ -98,6 +114,7 @@ async function getUserById(id: string) {
       phone: user.phone || "",
       status: user.status,
       role: user.role,
+      avatarUrl: user.avatarUrl || null,
     };
   } catch (error) {
     console.error("[auth] Error obteniendo usuario por ID:", error);
@@ -152,6 +169,7 @@ export const authConfig = {
         token.lastName = user.lastName;
         token.status = user.status;
         token.role = user.role;
+        token.avatarUrl = user.avatarUrl || null;
         // @ts-expect-error - sessionToken added to JWT for session management, not in base type
         token.sessionToken = user.sessionToken;
         return token;
@@ -166,6 +184,21 @@ export const authConfig = {
           token.lastName = freshUser.lastName;
           token.status = freshUser.status;
           token.role = freshUser.role;
+          token.avatarUrl = freshUser.avatarUrl || null;
+        }
+
+        // Terms & Conditions check: set flag if ACTIVE user hasn't accepted current terms
+        // Wrapped in try-catch: if terms_versions table or is_blocking column doesn't exist yet
+        // (migration pending), degrade gracefully — don't break login.
+        if (freshUser?.status === 'ACTIVE') {
+          try {
+            const needsTerms = await requiresTermsAcceptance(token.id as string);
+            token.requiresTermsAcceptance = needsTerms;
+          } catch {
+            token.requiresTermsAcceptance = false;
+          }
+        } else {
+          token.requiresTermsAcceptance = false;
         }
 
         // Validate session token dynamically
@@ -202,6 +235,8 @@ export const authConfig = {
       session.user.lastName = token.lastName as string;
       session.user.status = token.status as string;
       session.user.role = token.role as string;
+      session.user.avatarUrl = (token.avatarUrl as string | null | undefined) ?? null;
+      session.user.requiresTermsAcceptance = (token.requiresTermsAcceptance as boolean) ?? false;
 
       return session;
     },

@@ -1,7 +1,9 @@
 import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "tests/e2e",
+  // Descubre specs de API (tests/api) y E2E (tests/e2e). Los unit (*.test.ts, Jest) quedan excluidos.
+  testDir: "tests",
+  testMatch: "**/*.spec.ts",
   timeout: 30_000,
   retries: 1,
   use: {

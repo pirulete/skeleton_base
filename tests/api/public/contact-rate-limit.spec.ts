@@ -7,7 +7,23 @@ import { test, expect, request as pwRequest } from "@playwright/test";
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
 
+let serverProbe: Promise<boolean> | null = null;
+
+/** Skip graceful si no hay servidor en BASE_URL (patrón tests/api/auth/helpers). */
+function serverUp(): Promise<boolean> {
+  if (!serverProbe) {
+    serverProbe = fetch(`${BASE_URL}/api/auth/csrf`, { signal: AbortSignal.timeout(2500) })
+      .then((res) => res.ok)
+      .catch(() => false);
+  }
+  return serverProbe;
+}
+
 test.describe("POST /api/public/contact — Rate limit", () => {
+  test.beforeEach(async () => {
+    test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+  });
+
   test("returns 429 after exceeding rate limit", async () => {
     const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
     try {

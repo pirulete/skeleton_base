@@ -104,3 +104,13 @@ export function todayInLocalStr(): string {
   const p = localParts(new Date())
   return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`
 }
+
+/**
+ * Día de la semana ISO (1 = lunes ... 7 = domingo) de una fecha YYYY-MM-DD.
+ * Función pura sobre el string (parse UTC, independiente de la TZ del proceso
+ * y de APP_TIMEZONE), equivalente al `dayOfWeek` de Temporal.PlainDate.
+ */
+export function getIsoDayOfWeek(dateStr: string): number {
+  const dow = new Date(dateStr + 'T00:00:00Z').getUTCDay() // 0=domingo..6=sábado
+  return dow === 0 ? 7 : dow
+}
