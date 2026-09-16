@@ -1,5 +1,38 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Push Notifications + Notification Inbox (genérico whitelabel) (2026-09-16)
+
+> status: proposed
+> release: v0.3
+> date: 2026-09-16
+> change_id: push-notifications
+> module: api+db+ui
+> tags: [push, pwa, notifications, inbox]
+
+### Problema
+
+El skeleton no tiene notificaciones push ni inbox. El sitio público (marketing CMS) no puede comunicarse con usuarios autenticados: no hay forma de avisar eventos de cuenta (bienvenida, email verificado), ni entregar mensajes in-app persistentes, ni habilitar/deshabilitar canales desde admin. StreetMove lo resolvió con ~40 archivos, 6 tablas DB y 13 endpoints, pero con lógica de dominio fitness que no aplica a proyectos whitelabel.
+
+### Solución Propuesta (spec en `production_artifacts/2026-08-23-push-notifications/feature-spec.md`)
+
+- **DB**: 4 tablas (`notifications`, `push_subscriptions`, `push_click_events`, `notification_preferences`) + 4 enums + índices; una migración Drizzle vía `db:generate`.
+- **Engine**: `lib/notifications/engine.ts` (inbox-first + dedup por `groupId` + dispatch), `events.ts`, `priority.ts` (P1-P3), `triggers.ts` (2 ejemplos: `account.welcome`, `account.email_verified`).
+- **Push**: `lib/push/sender.ts` (web-push + VAPID), `preferences.ts`, `push-log.ts`; `public/sw.js`; soft-prompt + SW registrar.
+- **API**: 13 endpoints (user push: subscription/vapid-key/click; user notifications: list/batch/[id]/unread-count/preferences; admin: settings GET/PUT con auditoría).
+- **UI**: badge, dropdown, item, filters, preference-toggles, inbox page `app/(app)/notifications`, admin page `app/admin/notifications`.
+- **Feature flags**: `lib/notifications/feature-flags.ts` (`isInboxEnabled`, `isPushEnabled`) con patrón cache de marketing.
+- **Deps**: `web-push` (^3.6.7) + `@types/web-push` (dev). **Env**: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (server-only), `VAPID_SUBJECT`.
+
+### Tests (requeridos)
+
+- Unit: engine (dedup), priority, sender (404/410 → revoke), preferences, queries notifications/push, feature-flags, hooks.
+- API: subscription, vapid-key, notifications, unread-count, preferences, admin settings — guard 401/403 + happy-path SQL real.
+- E2E: `tests/e2e/notifications.spec.ts` (soft-prompt → subscribe → badge → dropdown → inbox → admin toggle).
+
+### Out-of-Scope
+
+Crons de dominio (plan-expiring, class-reminders), triggers fitness, rich push, email notifications, broadcast admin (v2), `push_notification_log`.
+
 ## ✨ Sync StreetMove → skeleton: hardening auth + T&C + avatar (data layer) (2026-08-21)
 
 > status: released

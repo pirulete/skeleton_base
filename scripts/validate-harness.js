@@ -48,7 +48,7 @@ const ARTIFACTS_DIR = path.join(PROJECT_ROOT, "production_artifacts");
 const GATES = [
   { id: "typecheck", label: "TypeScript", cmd: "npx tsc --noEmit", severity: "error" },
   { id: "lint", label: "Lint", cmd: "pnpm run lint", severity: "warning" },
-  { id: "unit_tests", label: "Unit Tests", cmd: 'bash -c \'set -o pipefail; pnpm run test:unit 2>&1 | tail -40\'', severity: "error" },
+  { id: "unit_tests", label: "Unit Tests", cmd: 'bash -c \'set -o pipefail; pnpm run test:unit 2>&1 | tail -40\'', severity: "error", timeout: 600_000 },
   { id: "api_tests", label: "API Tests", cmd: "npx playwright test tests/api/ --reporter=list 2>&1 | tail -30", severity: "warning", optional: true },
   { id: "e2e_tests", label: "E2E Tests", cmd: "npx playwright test tests/e2e/ --reporter=list 2>&1 | tail -30", severity: "warning" },
   { id: "build", label: "Build", cmd: "npx next build", severity: "error", timeout: 1_200_000 },
@@ -134,16 +134,21 @@ function runGateCommand(cmd, timeoutMs, cwd = PROJECT_ROOT) {
     let stderr = "";
     let settled = false;
     const timer = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
       killProcessTree(child);
       if (!settled) {
         settled = true;
         resolve({ stdout, stderr, exitCode: null, killed: true });
       }
     }, timeoutMs);
+    timer.unref();
     child.stdout.on("data", (d) => { stdout += d.toString(); });
     child.stderr.on("data", (d) => { stderr += d.toString(); });
     child.on("error", () => {
       clearTimeout(timer);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
       if (!settled) {
         settled = true;
         resolve({ stdout, stderr, exitCode: 1, killed: false });
@@ -151,6 +156,8 @@ function runGateCommand(cmd, timeoutMs, cwd = PROJECT_ROOT) {
     });
     child.on("close", (code, signal) => {
       clearTimeout(timer);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
       if (currentGateChild === child) currentGateChild = null;
       if (!settled) {
         settled = true;

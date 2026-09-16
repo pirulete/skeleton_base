@@ -23,6 +23,8 @@ Stack oficial: Next.js App Router + TypeScript + Auth.js + NeonDB + Drizzle ORM 
 - **Los tests happy-path se colocan en `tests/api/` con sufijo `-happy.spec.ts` cuando complementan un archivo guard-only existente.**
 - **Cada feature que modifique UI debe incluir al menos 1 test E2E (Playwright) en `tests/e2e/` que verifique el flujo feliz navegable.** Los E2E tests se ejecutan vía `--e2e` en el validation harness.
 - **Todo cambio no debe reducir la cobertura del módulo afectado en más del 3%.** Si la reduce, debe justificarse en el technical-design como riesgo aceptado y documentarse. El gate `--coverage` de validate-harness.js lo verifica contra `.validation/coverage-baseline.json`.
+- **Verificar columnas después de cada migración en DB:** tras ejecutar `db:migrate`, verificar con `SELECT column_name FROM information_schema.columns WHERE table_name = 'X' AND column_name = 'Y'` — el migrador puede reportar "exitoso" aunque el SQL no se ejecutó.
+- **Nunca sobrescribir `.env.local`** — siempre usar Edit tool para agregar/modificar variables individuales. Si se necesita recrear, primero leer el contenido actual y preservar las variables existentes.
 - **Tareas interrumpibles:** usar `.agents/templates/task-worksheet.md` para registrar qué se hizo y qué queda en tareas que pueden retomarse en otra sesión.
 
 ### Workflows Condicionales
