@@ -3,7 +3,7 @@ const config = {
   testEnvironment: 'node',
   testTimeout: 20000,
   roots: ['<rootDir>/tests/unit'],
-  testMatch: ['**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts'],
+  testMatch: ['**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts', '**/*.test.js'],
   transform: {
     '^.+\\.tsx?$': ['ts-jest', {
       useESM: false,

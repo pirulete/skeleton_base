@@ -160,6 +160,39 @@ export function checkAuthRateLimit(request: NextRequest, endpoint: AuthEndpoint)
   return { allowed: result.allowed, remaining: result.remaining, limit: max, retryAfter };
 }
 
+// ── Push Direct Rate Limiting ─────────────────────────────────
+// Límite: 10 envíos directos por admin por minuto (ventana de 60s).
+// Usa la misma máquina de estados que checkRateLimit().
+
+const PUSH_DIRECT_MAX = isTestEnv ? 10000 : 10;
+const PUSH_DIRECT_WINDOW_MS = 60_000; // 1 minuto
+
+export function checkPushDirectRateLimit(userId: string): {
+  allowed: boolean;
+  remaining: number;
+  retryAfter: number;
+} {
+  const key = `push-direct:${userId}`;
+  const now = Date.now();
+  const entry = rateLimitStore.get(key);
+  if (!entry || now > entry.resetTime) {
+    rateLimitStore.set(key, { count: 1, resetTime: now + PUSH_DIRECT_WINDOW_MS });
+    return { allowed: true, remaining: PUSH_DIRECT_MAX - 1, retryAfter: 0 };
+  }
+  if (entry.blockedUntil && now < entry.blockedUntil) {
+    return { allowed: false, remaining: 0, retryAfter: Math.ceil((entry.blockedUntil - now) / 1000) };
+  }
+  entry.count++;
+  if (entry.count > PUSH_DIRECT_MAX) {
+    entry.blockedUntil = now + RATE_LIMIT_CONFIG.blockDurationMs;
+    return { allowed: false, remaining: 0, retryAfter: Math.ceil((entry.blockedUntil - now) / 1000) };
+  }
+  return { allowed: true, remaining: PUSH_DIRECT_MAX - entry.count, retryAfter: 0 };
+}
+
+// Alias para compatibilidad — el route handler importa este nombre
+export const checkDirectPushRateLimit = checkPushDirectRateLimit;
+
 /**
  * Headers de rate limit para respuesta
  */
