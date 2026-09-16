@@ -9,6 +9,7 @@ import { randomUUID } from "crypto";
 import { emailSchema } from "@/lib/auth/schemas";
 import { isBcryptHash, comparePassword } from "@/lib/auth/password";
 import { requiresTermsAcceptance } from "@/lib/db/queries/terms";
+import { getSessionConfig } from "@/lib/db/queries/session-config";
 
 if (!process.env.NEXTAUTH_SECRET) {
   if (process.env.NODE_ENV === 'production') {
@@ -67,7 +68,14 @@ async function validateCredentials(email: string, password: string) {
     }
 
     const sessionToken = randomUUID();
-    const SESSION_TIMEOUT = 15 * 60 * 1000;
+    // TTL configurable vía session_config (DB) o env SESSION_ACCESS_TOKEN_TTL.
+    // Fallback 15 min si la tabla no existe o la query falla.
+    let sessionTtlMinutes = 15;
+    try {
+      const config = await getSessionConfig();
+      sessionTtlMinutes = config.accessTokenTtl;
+    } catch { /* default 15min */ }
+    const SESSION_TIMEOUT = sessionTtlMinutes * 60 * 1000;
     const expiresAt = new Date(Date.now() + SESSION_TIMEOUT);
 
     await db.insert(sessions).values({
@@ -154,7 +162,10 @@ export const authConfig = {
   secret: process.env.NEXTAUTH_SECRET,
   session: {
     strategy: "jwt",
-    maxAge: 15 * 60, // 15 minutos (Sliding Session)
+    // JWT cookie lives long (30 days). Real expiry is controlled by the DB session
+    // sliding window + session_config TTL. This is the standard pattern for
+    // persistent sessions with NextAuth: long-lived JWT + DB session as the real gate.
+    maxAge: 30 * 24 * 60 * 60, // 30 days
   },
   trustHost: true,
   // CSRF check: Solo desactivar en desarrollo
@@ -212,8 +223,12 @@ export const authConfig = {
            }
 
            // Sliding Session Logic: Update last activity AND extend expiresAt
-           const SESSION_TIMEOUT = 15 * 60 * 1000; // 15 min
-           const newExpiresAt = new Date(Date.now() + SESSION_TIMEOUT);
+           let sessionTtlMs = 15 * 60 * 1000; // 15 min default
+           try {
+             const config = await getSessionConfig();
+             sessionTtlMs = config.accessTokenTtl * 60 * 1000;
+           } catch { /* use default */ }
+           const newExpiresAt = new Date(Date.now() + sessionTtlMs);
 
            await db.update(sessions)
              .set({

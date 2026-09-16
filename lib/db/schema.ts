@@ -48,6 +48,16 @@ export const sessions = pgTable("sessions", {
   lastActivityAt: timestamp("last_activity_at").notNull().defaultNow(),
 });
 
+// Configuración singleton de sesión (TTL configurable vía DB o env fallback).
+// Portado desde StreetMove (auth-sync): el TTL real del access token se lee
+// aquí en lugar de hardcodear 15 min en auth.ts.
+export const sessionConfig = pgTable("session_config", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  accessTokenTtl: integer("access_token_ttl").notNull().default(15),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const auditLogs = pgTable("audit_logs", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),

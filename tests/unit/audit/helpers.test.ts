@@ -14,6 +14,13 @@ import {
   auditAvatarDeleted,
   auditTermsAccepted,
   auditTermsVersionPublished,
+  auditPushSubscriptionCreated,
+  auditPushSubscriptionRevoked,
+  auditPushDirectSent,
+  auditPushBroadcastSent,
+  auditNotificationHidden,
+  auditNotificationDeleted,
+  auditBroadcastDeleted,
 } from "@/lib/audit/helpers";
 
 const mockCreateAuditLog = createAuditLog as jest.Mock;
@@ -104,6 +111,135 @@ describe("auditTermsVersionPublished", () => {
         userId: "admin-1",
         newValues: { versionNumber: 3 },
         metadata: expect.objectContaining({ terms: true, action: "terms_version_published" }),
+      }),
+    );
+  });
+});
+
+describe("auditPushSubscriptionCreated", () => {
+  it("registra PUSH_SUBSCRIPTION_CREATED con endpoint y device metadata", async () => {
+    await auditPushSubscriptionCreated("sub-1", { endpoint: "https://push.example.com/e", device_type: "mobile", browser: "Chrome", os: "Android" }, context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "PUSH_SUBSCRIPTION_CREATED",
+      "push_subscriptions",
+      "sub-1",
+      expect.objectContaining({
+        userId: "u1",
+        newValues: { endpoint: "https://push.example.com/e", device_type: "mobile", browser: "Chrome", os: "Android" },
+        metadata: expect.objectContaining({ device_type: "mobile", browser: "Chrome", os: "Android" }),
+      }),
+    );
+  });
+
+  it("tolera device/browser/os ausentes (null-safe)", async () => {
+    await auditPushSubscriptionCreated("sub-2", { endpoint: "https://push.example.com/e2" }, context);
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "PUSH_SUBSCRIPTION_CREATED",
+      "push_subscriptions",
+      "sub-2",
+      expect.objectContaining({
+        newValues: { endpoint: "https://push.example.com/e2", device_type: null, browser: null, os: null },
+      }),
+    );
+  });
+});
+
+describe("auditPushSubscriptionRevoked", () => {
+  it("registra PUSH_SUBSCRIPTION_REVOKED con count y revokedAll", async () => {
+    await auditPushSubscriptionRevoked({ userId: "u1", revokedAll: true, count: 3 }, context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "PUSH_SUBSCRIPTION_REVOKED",
+      "push_subscriptions",
+      "u1",
+      expect.objectContaining({
+        userId: "u1",
+        oldValues: { endpoint: null, revokedAll: true },
+        newValues: { revoked: 3 },
+        metadata: expect.objectContaining({ revokedAll: true, count: 3 }),
+      }),
+    );
+  });
+});
+
+describe("auditPushDirectSent", () => {
+  it("registra PUSH_DIRECT_SENT contra el usuario destino", async () => {
+    await auditPushDirectSent("target-1", { title: "Clase mañana", body: "No olvides", sentTo: 1, url: "/dashboard" }, { ...context, actorRole: "ADMIN" });
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "PUSH_DIRECT_SENT",
+      "push_subscriptions",
+      "target-1",
+      expect.objectContaining({
+        userId: "u1",
+        newValues: { sentTo: 1, title: "Clase mañana", body: "No olvides", url: "/dashboard" },
+        metadata: expect.objectContaining({ actorRole: "ADMIN" }),
+      }),
+    );
+  });
+});
+
+describe("auditPushBroadcastSent", () => {
+  it("registra PUSH_BROADCAST_SENT con sentTo/failed", async () => {
+    await auditPushBroadcastSent("bc-1", { sentTo: 120, failed: 2, title: "Promo" }, context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "PUSH_BROADCAST_SENT",
+      "push_broadcasts",
+      "bc-1",
+      expect.objectContaining({
+        userId: "u1",
+        newValues: { sentTo: 120, failed: 2, title: "Promo" },
+        metadata: expect.objectContaining({ sentTo: 120, failed: 2 }),
+      }),
+    );
+  });
+});
+
+describe("auditNotificationHidden", () => {
+  it("registra NOTIFICATION_HIDDEN con category y hiddenBy", async () => {
+    await auditNotificationHidden("n-1", "u1", "commercial", context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "NOTIFICATION_HIDDEN",
+      "notifications",
+      "n-1",
+      expect.objectContaining({
+        userId: "u1",
+        newValues: { category: "commercial", hiddenBy: "u1" },
+      }),
+    );
+  });
+});
+
+describe("auditNotificationDeleted", () => {
+  it("registra NOTIFICATION_DELETED con oldValues y deletedBy", async () => {
+    await auditNotificationDeleted("n-2", { title: "Old" }, "admin-1", context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "NOTIFICATION_DELETED",
+      "notifications",
+      "n-2",
+      expect.objectContaining({
+        userId: "admin-1",
+        oldValues: { title: "Old" },
+      }),
+    );
+  });
+});
+
+describe("auditBroadcastDeleted", () => {
+  it("registra BROADCAST_DELETED con oldValues y deletedBy", async () => {
+    await auditBroadcastDeleted("bc-2", { title: "Old broadcast" }, "admin-1", context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "BROADCAST_DELETED",
+      "broadcasts",
+      "bc-2",
+      expect.objectContaining({
+        userId: "admin-1",
+        oldValues: { title: "Old broadcast" },
       }),
     );
   });

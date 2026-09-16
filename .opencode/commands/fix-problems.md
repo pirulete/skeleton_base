@@ -256,6 +256,41 @@ Verificar que existen los deliverables esperados según el Tier:
 
 Si falta alguno → generarlo o notificar al usuario.
 
+## 4.5 Features.md Update (Tier M/L)
+
+> **Skip si Tier S.** Los fixes simples no generan entry en FEATURES.md.
+
+Después de resolver todos los grupos de fix, el orquestador DEBE actualizar FEATURES.md agregando una entry al INICIO (antes de la primera entry existente) con este formato:
+
+```markdown
+## Fix: <descripción corta del fix generada del triage> ✨ (YYYY-MM-DD)
+
+> **Status:** released | **Release:** vX.XX | **Module:** <módulo> | **Tags:** [fix, ...]
+> **Change ID:** `fix-<slug>-YYYY-MM-DD`
+
+### Problema
+<descripción del problema tomada del problems-triage.md>
+
+### Solución Implementada
+<descripción de la solución tomada del repair-plan.md>
+
+### Archivos Modificados
+| Archivo | Acción |
+|---------|--------|
+| <archivo> | 🔧 <cambio> |
+
+### Tests
+<tests ejecutados y resultado del gate --tests>
+```
+
+**Reglas:**
+- La entry DEBE incluir `Release: vX.XX` (trigger del bump de versión en el release)
+- El Change ID DEBE ser único (formato: `fix-<slug>-YYYY-MM-DD`)
+- El Module DEBE ser uno de: auth, dashboard, admin, db, infra, marketing, legal
+- La descripción del fix se toma del `problems-triage.md` generado por @qa-fix
+- Los archivos modificados se toman del diff de la implementación
+- El resultado de tests se toma del gate `--tests` del post-flight
+
 ## 5. Post-Flight @qa-validator
 
 Después de @qa-release, ejecutar el validation gate:
@@ -311,6 +346,52 @@ Después de cerrar el workflow:
 | Iteraciones por grupo | 3 | Escalar grupo, continuar con siguiente |
 | Iteraciones globales | 5 | Detener workflow, escalar al humano |
 | Fix > 5 archivos | - | Escalar a @pm para re-evaluar alcance |
+
+## Commit y Push (Post-Flight)
+
+### ⛔ REGLA CRÍTICA — PRODUCCIÓN ESTÁ PROHIBIDA
+
+**`/fix-problems` NUNCA ejecuta `git checkout main`, `git merge`, ni `git push origin main`.**
+
+Estas acciones **SOLO** corresponden a un comando de release **separado** que el usuario debe ejecutar **explícitamente** después.
+
+**El flujo correcto es:**
+```
+/fix-problems → commitea y pushea a rama-preview
+  → Notifica al usuario: "Cambios listos en rama-preview. Ejecuta el release cuando quieras deploy"
+  → El usuario decide cuándo deploy
+```
+
+**NUNCA hacer:**
+```bash
+# ❌ PROHIBIDO en /fix-problems — esto es solo para el release
+git checkout main
+git merge rama-preview
+git push origin main
+```
+
+### Gate de Confirmación ANTES de commit+push
+
+**ANTES de ejecutar `git commit` o `git push`, DEBES preguntar al usuario:**
+
+```
+¿Commiteo y pusheo estos cambios a rama-preview? (sí/no)
+```
+
+**Solo si el usuario responde "sí" o "procede", ejecutar:**
+
+```bash
+git add <archivos_modificados>
+git commit -m "fix: <descripción>"
+git push origin rama-preview
+```
+
+**Si el usuario no responde o dice "no":** NO commitear, NO pushear. Solo mostrar el resumen de cambios.
+
+Después del push a `rama-preview`, notificar al usuario:
+> "Cambios commiteados y pusheados a rama-preview. Ejecuta el release cuando quieras hacer merge a main y deploy."
+
+El usuario decide cuándo merge a main. `/fix-problems` solo prepara el código en rama-preview.
 
 ## Escalamiento al Humano
 

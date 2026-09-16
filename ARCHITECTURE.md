@@ -86,7 +86,7 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 
 ## Convenciones de Seguridad
 
-- `auth.ts` — config Auth.js. `NEXTAUTH_SECRET` requerida en producción (fallback automático en dev).
+- `auth.ts` — config Auth.js. `NEXTAUTH_SECRET` requerida en producción (fallback automático en dev). Sesión JWT long-lived (30 días) con la sesión DB como gate real: el callback `jwt` valida `sessions.token` y aplica sliding window con TTL configurable vía tabla `session_config` (fallback env `SESSION_ACCESS_TOKEN_TTL`, default 15 min).
 - Guards en `lib/auth/admin-guard.ts`: `validateUser`, `validateAdmin`, `guardUser`, `guardAdmin`.
 - Toda mutación sensible debe auditarse vía `lib/audit/helpers.ts` (audit_logs).
 - Todo endpoint público requiere rate limit (`lib/rate-limit.ts`) + Cache-Control + security headers.
