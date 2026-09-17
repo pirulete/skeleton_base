@@ -293,3 +293,43 @@ Ninguna nueva.
 - **AC FAIL**: AC4 rutas públicas sin E2E (`tests/e2e/` vacío), AC5 admin panel sin E2E admin, AC7 contact sin test 429 rate limit, AC8 build falla en prerender público sin `DATABASE_URL` (layout introdujo dependencia de DB en build para páginas antes estáticas; `RESEND_API_KEY` es fallo pre-existente del baseline auth).
 - **Cobertura**: lib 93.9%, gate `--coverage` PASS (sin regresión >3%).
 - **Acciones para aprobar**: crear `tests/e2e/marketing-public.spec.ts` + `marketing-admin.spec.ts`, test 429 en contact, opcional fallback del layout si DB no responde, y re-ejecutar harness `--all` con `DATABASE_URL` real (api_integration).
+
+## ✨ API endpoints push notifications + inbox (2026-09-16)
+
+> status: in-progress
+> release: v0.3
+> date: 2026-09-16
+> change_id: push-notifications
+> module: api
+> tags: [push, notifications, inbox, api, admin]
+
+### Problema
+
+El skeleton no tenía endpoints para push subscriptions (Web Push/VAPID), inbox de notificaciones ni settings globales. El diseño (`push-notifications-design.md` §4) define 13 endpoints contract-first; faltaba la capa API.
+
+### Solución Implementada
+
+- **User push** (guardUser + ACTIVE explícito): `GET /api/user/push/vapid-key` (200 `{publicKey}`, 503 controlado si VAPID no configurado), `POST/DELETE /api/user/push/subscription` (upsert por userId+endpoint / revoke, rate limit por IP, auditoría push), `POST /api/user/push/click` (CTR, rate limit).
+- **User notifications** (guardUser + ACTIVE): `GET /api/user/notifications` (cursor pagination + filtros category/unread + `{items,nextCursor,unread}`), `PATCH` batch mark-read, `PATCH/DELETE /api/user/notifications/[id]` (mark single / soft delete + audit NOTIFICATION_HIDDEN), `GET unread-count`, `GET/PUT preferences` (upsert UNIQUE userId+channel+category).
+- **Admin** (guardAdmin + auditoría): `GET/PUT /api/admin/notifications/settings` — toggles `pushEnabled`/`inboxEnabled` persistidos en `marketing_settings` (keys `notifications.*`), default pushEnabled = VAPID configurado, revalidateTag(`settings`).
+- **Queries nuevas** en `lib/db/queries/notifications.ts`: `setNotificationsRead` (batch read/unread), `getNotificationPreferences`, `upsertNotificationPreference`.
+- **Validaciones** `lib/validations/notifications.ts`: subscribe, unsubscribe, click, query, markRead, markSingleRead, params uuid, preference, admin settings.
+- **api-docs**: 13 endpoints en `lib/api-docs/paths/notifications.ts` + schemas en `schemas/notifications.ts`.
+
+### Archivos Modificados
+
+- `app/api/user/push/{vapid-key,subscription,click}/route.ts` (nuevos)
+- `app/api/user/notifications/route.ts`, `app/api/user/notifications/[id]/route.ts`, `app/api/user/notifications/{unread-count,preferences}/route.ts` (nuevos)
+- `app/api/admin/notifications/settings/route.ts` (nuevo)
+- `lib/validations/notifications.ts` (nuevo), `lib/db/queries/notifications.ts` (3 queries nuevas)
+- `lib/api-docs/paths/notifications.ts`, `lib/api-docs/schemas/notifications.ts`, `lib/api-docs/spec.ts`
+
+### Tests
+
+- `tests/api/user/notifications.spec.ts` — 401 sin sesión (5 endpoints) + happy-path SQL real (lista, unread-count, mark-read, soft-delete, preferencias) con skip graceful sin DB.
+- `tests/api/admin/notifications/settings.spec.ts` — 401/403 + PUT happy-path con auditoría (skip graceful sin DB).
+- Suite unit 231 tests passing; `npx tsc --noEmit` 0 errores; ESLint 0 errores.
+
+### Variables de Entorno
+
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (ya documentadas en `.env.example`; `vapid-key` devuelve 503 si faltan)

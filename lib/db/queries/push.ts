@@ -59,6 +59,15 @@ export async function revokePushSubscription(userId: string, endpoint: string) {
   return row ?? null;
 }
 
+/** Marca una subscripción como expired por endpoint (404/410 del push service). */
+export async function markEndpointExpired(endpoint: string) {
+  const [row] = await db.update(pushSubscriptions)
+    .set({ status: 'expired', updatedAt: new Date() })
+    .where(eq(pushSubscriptions.endpoint, endpoint))
+    .returning();
+  return row ?? null;
+}
+
 /** Subscripciones activas de un usuario (para dispatch a ese usuario). */
 export async function getActiveSubscriptions(userId: string) {
   return await db.query.pushSubscriptions.findMany({

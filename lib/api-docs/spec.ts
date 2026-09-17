@@ -1,6 +1,12 @@
 import { publicMarketingPaths } from './paths/public-marketing'
 import { adminMarketingPaths, adminMarketingTags } from './paths/admin-marketing'
 import { marketingSchemas } from './schemas/marketing'
+import {
+  adminNotificationsTags,
+  notificationsPaths,
+  notificationsTags,
+} from './paths/notifications'
+import { notificationsSchemas } from './schemas/notifications'
 
 const spec = {
   openapi: '3.0.3',
@@ -280,11 +286,11 @@ const spec = {
 // en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
 const apiSpec = {
   ...spec,
-  tags: [...spec.tags, adminMarketingTags],
-  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths },
+  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths },
   components: {
     ...spec.components,
-    schemas: { ...spec.components.schemas, ...marketingSchemas },
+    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas },
   },
 }
 

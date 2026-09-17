@@ -38,6 +38,7 @@ import {
   getActiveSubscriptions,
   getActiveForBroadcast,
   markExpiredSubscriptions,
+  markEndpointExpired,
   logClickEvent,
 } from "@/lib/db/queries/push";
 
@@ -125,6 +126,19 @@ describe("revokePushSubscription", () => {
   it("retorna null si la subscripción no existe", async () => {
     updateChain.returning.mockResolvedValue([]);
     expect(await revokePushSubscription("u1", "https://nope")).toBeNull();
+  });
+});
+
+describe("markEndpointExpired", () => {
+  it("setea status expired por endpoint y retorna la fila", async () => {
+    const expired = { ...baseSub, status: "expired" };
+    updateChain.returning.mockResolvedValue([expired]);
+    expect(await markEndpointExpired(baseSub.endpoint)).toEqual(expired);
+  });
+
+  it("retorna null si el endpoint no existe", async () => {
+    updateChain.returning.mockResolvedValue([]);
+    expect(await markEndpointExpired("https://nope")).toBeNull();
   });
 });
 

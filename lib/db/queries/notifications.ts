@@ -1,7 +1,12 @@
 import { db } from "@/lib/db";
-import { notifications } from "@/lib/db/schema";
-import type { NotificationCategory, NotificationPriority, NotificationType } from "@/lib/db/schema";
-import { and, count, eq, gte, isNull, lt } from "drizzle-orm";
+import { notificationPreferences, notifications } from "@/lib/db/schema";
+import type {
+  NotificationCategory,
+  NotificationChannel,
+  NotificationPriority,
+  NotificationType,
+} from "@/lib/db/schema";
+import { and, count, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 
 export type NotificationListOptions = {
   category?: NotificationCategory;
@@ -85,6 +90,23 @@ export async function markAllAsRead(userId: string): Promise<number> {
   return rows.length;
 }
 
+/**
+ * Setea el estado read (1/0) de un conjunto de notificaciones scoped al userId.
+ * Excluye soft-deleted. Retorna cantidad actualizada.
+ */
+export async function setNotificationsRead(userId: string, ids: string[], read: boolean): Promise<number> {
+  if (ids.length === 0) return 0;
+  const rows = await db.update(notifications)
+    .set({ read: read ? 1 : 0 })
+    .where(and(
+      eq(notifications.userId, userId),
+      inArray(notifications.id, ids),
+      isNull(notifications.deletedAt),
+    ))
+    .returning();
+  return rows.length;
+}
+
 /** Soft delete: setea deletedAt (nunca DELETE físico). */
 export async function softDeleteNotification(userId: string, notificationId: string) {
   const [row] = await db.update(notifications)
@@ -146,4 +168,37 @@ export async function checkDuplicateNotification(userId: string, groupId: string
     .limit(1);
 
   return !!row;
+}
+
+// ─── Preferencias (canal/categoría) ──────────────────────────────────────────
+
+/** Preferencias del usuario (todas las filas; default enabled=true si no existe). */
+export async function getNotificationPreferences(userId: string) {
+  return await db.query.notificationPreferences.findMany({
+    where: eq(notificationPreferences.userId, userId),
+  });
+}
+
+/** Upsert por UNIQUE (userId, channel, category). */
+export async function upsertNotificationPreference(
+  userId: string,
+  data: { channel: NotificationChannel; category: NotificationCategory; enabled: boolean },
+) {
+  const [row] = await db.insert(notificationPreferences)
+    .values({
+      userId,
+      channel: data.channel,
+      category: data.category,
+      enabled: data.enabled,
+    })
+    .onConflictDoUpdate({
+      target: [
+        notificationPreferences.userId,
+        notificationPreferences.channel,
+        notificationPreferences.category,
+      ],
+      set: { enabled: data.enabled },
+    })
+    .returning();
+  return row;
 }

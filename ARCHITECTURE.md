@@ -43,9 +43,12 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 - `app/api/` — route handlers
   - `app/api/auth/` — endpoints de autenticación
   - `app/api/user/` — endpoints del usuario autenticado
+    - `app/api/user/push/` — push subscriptions Web Push/VAPID (vapid-key, subscription, click)
+    - `app/api/user/notifications/` — inbox (listado paginado, mark-read, soft-delete, unread-count, preferencias)
   - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit)
   - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
     - `app/api/admin/marketing/` — CRUD del CMS (pages, sections, blog, products, categories, settings, revalidate)
+    - `app/api/admin/notifications/` — settings globales de notificaciones (pushEnabled/inboxEnabled)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
   - `components/marketing/` — render público del CMS: `blocks/` (10 block types), `block-renderer.tsx`, `block-states.tsx`, `post-content.tsx`
