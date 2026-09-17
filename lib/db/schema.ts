@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, pgEnum, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, boolean, pgEnum, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
 export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN']);
@@ -149,6 +149,9 @@ export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   auditLogs: many(auditLogs),
   termsAcceptances: many(userTermsAcceptance),
+  notifications: many(notifications),
+  pushSubscriptions: many(pushSubscriptions),
+  notificationPreferences: many(notificationPreferences),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -239,3 +242,138 @@ export type TermsVersion = typeof termsVersions.$inferSelect;
 export type NewTermsVersion = typeof termsVersions.$inferInsert;
 export type UserTermsAcceptance = typeof userTermsAcceptance.$inferSelect;
 export type NewUserTermsAcceptance = typeof userTermsAcceptance.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Push Notifications + Notification Inbox (v0.3 — push-notifications)
+// ---------------------------------------------------------------------------
+
+export const notificationTypeEnum = pgEnum('notification_type_enum', [
+  'info', 'success', 'warning', 'error', 'action',
+]);
+
+export const notificationPriorityEnum = pgEnum('notification_priority_enum', [
+  'P1', 'P2', 'P3',
+]);
+
+export const notificationCategoryEnum = pgEnum('notification_category_enum', [
+  'system', 'account', 'billing', 'marketing', 'social', 'custom',
+]);
+
+export const pushSubscriptionStatusEnum = pgEnum('push_subscription_status', [
+  'active', 'revoked', 'expired',
+]);
+
+export const notificationChannelEnum = pgEnum('notification_channel', [
+  'inbox', 'push',
+]);
+
+export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
+export type NotificationPriority = (typeof notificationPriorityEnum.enumValues)[number];
+export type NotificationCategory = (typeof notificationCategoryEnum.enumValues)[number];
+export type PushSubscriptionStatus = (typeof pushSubscriptionStatusEnum.enumValues)[number];
+export type NotificationChannel = (typeof notificationChannelEnum.enumValues)[number];
+
+// Inbox de notificaciones (inbox-first: toda notificación se persiste aquí;
+// push es canal de delivery adicional, no la fuente).
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: notificationTypeEnum("type").notNull(),
+  priority: notificationPriorityEnum("priority").notNull().default('P2'),
+  title: varchar("title", { length: 255 }).notNull(),
+  body: text("body"),
+  ctaUrl: varchar("cta_url", { length: 500 }),
+  ctaLabel: varchar("cta_label", { length: 50 }),
+  read: integer("read").notNull().default(0),
+  groupId: uuid("group_id"),
+  category: notificationCategoryEnum("category").notNull().default('system'),
+  deletedAt: timestamp("deleted_at"),
+  metadata: json("metadata"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  index("notifications_user_deleted_idx").on(table.userId, table.deletedAt),
+  index("notifications_category_idx").on(table.category),
+]);
+
+// Subscripciones push (Web Push / VAPID). UNIQUE (userId, endpoint) evita
+// duplicados por dispositivo; status controla revoke/expired.
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  deviceType: varchar("device_type", { length: 20 }).notNull().default('desktop'),
+  browser: varchar("browser", { length: 50 }),
+  os: varchar("os", { length: 50 }),
+  status: pushSubscriptionStatusEnum("status").notNull().default('active'),
+  lastActiveAt: timestamp("last_active_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("push_subscriptions_user_endpoint_idx").on(table.userId, table.endpoint),
+  index("push_subscriptions_user_status_idx").on(table.userId, table.status),
+  index("push_subscriptions_status_idx").on(table.status),
+  index("push_subscriptions_endpoint_idx").on(table.endpoint),
+]);
+
+// CTR analytics de clicks en notificaciones push.
+export const pushClickEvents = pgTable("push_click_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  endpoint: text("endpoint").notNull(),
+  url: varchar("url", { length: 500 }),
+  eventType: varchar("event_type", { length: 50 }),
+  clickedAt: timestamp("clicked_at").notNull().defaultNow(),
+}, (table) => [
+  index("push_click_events_user_clicked_idx").on(table.userId, table.clickedAt),
+]);
+
+// Preferencias por canal/categoría. UNIQUE (userId, channel, category):
+// desactivar push mantiene inbox.
+export const notificationPreferences = pgTable("notification_preferences", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  channel: notificationChannelEnum("channel").notNull(),
+  category: notificationCategoryEnum("category").notNull(),
+  enabled: boolean("enabled").notNull().default(true),
+}, (table) => [
+  uniqueIndex("notification_preferences_user_channel_category_idx").on(table.userId, table.channel, table.category),
+]);
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+}));
+
+export const pushSubscriptionsRelations = relations(pushSubscriptions, ({ one }) => ({
+  user: one(users, {
+    fields: [pushSubscriptions.userId],
+    references: [users.id],
+  }),
+}));
+
+export const pushClickEventsRelations = relations(pushClickEvents, ({ one }) => ({
+  user: one(users, {
+    fields: [pushClickEvents.userId],
+    references: [users.id],
+  }),
+}));
+
+export const notificationPreferencesRelations = relations(notificationPreferences, ({ one }) => ({
+  user: one(users, {
+    fields: [notificationPreferences.userId],
+    references: [users.id],
+  }),
+}));
+
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;
+export type PushSubscription = typeof pushSubscriptions.$inferSelect;
+export type NewPushSubscription = typeof pushSubscriptions.$inferInsert;
+export type PushClickEvent = typeof pushClickEvents.$inferSelect;
+export type NewPushClickEvent = typeof pushClickEvents.$inferInsert;
+export type NotificationPreference = typeof notificationPreferences.$inferSelect;
+export type NewNotificationPreference = typeof notificationPreferences.$inferInsert;
