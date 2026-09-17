@@ -53,9 +53,13 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
   - `components/ui/` — primitivos shadcn/ui
   - `components/marketing/` — render público del CMS: `blocks/` (10 block types), `block-renderer.tsx`, `block-states.tsx`, `post-content.tsx`
   - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
+  - `components/notifications/` — infraestructura push/inbox client: `service-worker-registrar.tsx` (registra `/sw.js`), `push-soft-prompt.tsx`, `preference-toggles.tsx`, `notification-badge.tsx`, `notification-dropdown.tsx`, `notification-item.tsx`, `notification-filters.tsx`, `empty-state.tsx`
   - `components/admin/marketing/` — editor admin del CMS (Stack Builder, forms, listados)
   - `components/preview/` — mockups efímeros (se eliminan al implementar)
 - `hooks/` — hooks custom
+  - `hooks/use-push-subscription.ts` — suscripción Web Push (VAPID, PushManager, pushsubscriptionchange)
+  - `hooks/use-notifications.ts` — inbox client (lista paginada, unread polling 30s, mark-read, soft-delete, preferencias)
+- `public/` — assets estáticos; `public/sw.js` es el Service Worker de push (estático, sin build)
 - `lib/` — lógica de negocio
   - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS)
   - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder

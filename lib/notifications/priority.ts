@@ -38,6 +38,8 @@ const TYPE_ICONS: Record<NotificationType, LucideIcon> = {
   action: Bell,
 };
 
+export { TYPE_ICONS };
+
 export function getPriorityLabel(priority: string): string {
   return PRIORITY_LABELS[priority as NotificationPriority] || 'Normal';
 }

@@ -1,4 +1,5 @@
 import { validateUser } from "@/lib/auth/admin-guard"
+import { HeaderWithNotifications } from "@/components/layout/header-with-notifications"
 
 export default async function AppLayout({
   children,
@@ -9,9 +10,7 @@ export default async function AppLayout({
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-border px-6 py-3">
-        <p className="text-sm font-medium">Área privada</p>
-      </header>
+      <HeaderWithNotifications />
       {children}
     </div>
   )
