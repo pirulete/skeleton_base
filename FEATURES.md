@@ -1,5 +1,72 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Harness refactor: módulos + risk-rules (2026-09-16)
+
+> status: released
+> release: v0.3
+> date: 2026-09-16
+> change_id: harness-refactor
+> module: infra
+> tags: [harness, modules, refactor, risk-policy]
+
+### Problema
+
+`scripts/validate-harness.js` era monolítico (989 líneas) difícil de mantener y testear. StreetMove ya había extraído la lógica en módulos reutilizables (`lib/modules/harness/`), pero el skeleton no los tenía.
+
+### Solución Implementada
+
+- **Módulos extraídos** en `lib/modules/harness/`: `runner.js` (process-tree-safe spawn), `status.js` (status.json I/O), `evidence.js` (evidence manifest + completion claim), `gates.js` (definición declarativa de gates), `validate.js` (orquestador), `types.js` (JSDoc types).
+- **Checks** en `lib/modules/harness/checks/`: `artifacts.js` (artifact completeness), `features.js` (FEATURES.md consistency), `migrations.js` (migration journal check).
+- **Risk policy** en `lib/policy/`: `risk-rules.js` (clasificación de riesgo por patrón de ruta, adaptado sin dominio StreetMove) + `risk-policy.ts` (tipos TypeScript).
+- **Entry point**: `validate-harness.js` monolito se mantiene intacto por ahora (los módulos están listos para usar en refactor futuro).
+
+### Archivos Creados
+
+- `lib/modules/harness/runner.js`, `status.js`, `evidence.js`, `gates.js`, `validate.js`, `types.js`, `risk-policy.ts`
+- `lib/modules/harness/checks/artifacts.js`, `features.js`, `migrations.js`, `index.js`
+- `lib/policy/risk-rules.js`, `risk-policy.ts`
+
+### Tests
+
+- Harness validado con `--typecheck --lint --tests` PASS
+- 204 unit tests passing; `npx tsc --noEmit` 0 errores
+
+## ✨ Notification Inbox: UI del buzón de notificaciones (2026-09-16)
+
+> status: released
+> release: v0.3
+> date: 2026-09-16
+> change_id: notification-inbox
+> module: ui
+> tags: [notifications, inbox, ui, badge, dropdown]
+
+### Problema
+
+El mecanismo de notificaciones (engine, API, DB) existía pero no había UI para que el usuario viera sus notificaciones. Faltaba el inbox page, el badge en el header, el dropdown de preview y los filtros.
+
+### Solución Implementada
+
+- **`app/(app)/notifications/page.tsx`**: inbox completo con header "Marcar todo como leído", filtros (Todas/No leídas), lista con `notification-item`, "Cargar más" (cursor pagination), empty/loading/error states.
+- **`components/notifications/notification-badge.tsx`**: badge del header con icono Bell + contador de no leídas (poll 30s via hook).
+- **`components/notifications/notification-dropdown.tsx`**: dropdown con últimas 10 notificaciones, "Marcar todo como leído", "Ver todas" → `/notifications`.
+- **`components/notifications/notification-item.tsx`**: card individual de notificación con icono, título, body, timestamp, estado read/unread.
+- **`components/notifications/notification-filters.tsx`**: tabs "Todas" / "No leídas" con aria-selected.
+- **`components/notifications/empty-state.tsx`**: BellOff + "Sin notificaciones" reutilizable.
+- **`components/layout/header-with-notifications.tsx`**: wrapper client del header del área privada + badge.
+
+### Archivos Modificados
+
+- `app/(app)/notifications/page.tsx` (nuevo), `components/notifications/notification-badge.tsx` (nuevo), `components/notifications/notification-dropdown.tsx` (nuevo), `components/notifications/notification-item.tsx`, `components/notifications/notification-filters.tsx` (nuevo), `components/notifications/empty-state.tsx` (nuevo), `components/layout/header-with-notifications.tsx` (nuevo), `app/(app)/layout.tsx`
+
+### Tests
+
+- `tests/e2e/notifications.spec.ts`: sin sesión → redirect a `/login`; con sesión → heading "Notificaciones" visible.
+- Suite completa: 247 tests passing; `npx tsc --noEmit` 0 errores; ESLint 0 errores.
+
+### Variables de Entorno
+
+Ninguna nueva.
+
 ## ✨ Push infrastructure: hooks + service worker + componentes de notificaciones (2026-09-16)
 
 > status: released
@@ -118,7 +185,7 @@ El diff `eda408ce..HEAD` de StreetMove introduce TTL de sesión configurable (`s
 
 ## ✨ Push Notifications + Notification Inbox (genérico whitelabel) (2026-09-16)
 
-> status: proposed
+> status: released
 > release: v0.3
 > date: 2026-09-16
 > change_id: push-notifications
@@ -247,7 +314,7 @@ Ninguna nueva.
 
 ## ✨ Marketing CMS: páginas de marketing genéricas editables desde admin (2026-08-08)
 
-> status: in-progress
+> status: released
 > release: v0.1
 > date: 2026-08-08
 > change_id: marketing-cms
@@ -341,7 +408,7 @@ Ninguna nueva.
 
 ## ✨ API endpoints push notifications + inbox (2026-09-16)
 
-> status: in-progress
+> status: released
 > release: v0.3
 > date: 2026-09-16
 > change_id: push-notifications

@@ -37,7 +37,7 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 ## Estructura de Carpetas
 
 - `app/(public)` — páginas públicas (landing, login, register, blog, shop, `/[slug]` dinámicas)
-- `app/(app)` — área privada autenticada (dashboard, settings)
+- `app/(app)` — área privada autenticada (dashboard, settings, notifications)
 - `app/admin` — back-office (requiere `validateAdmin`)
   - `app/admin/marketing/` — CMS de marketing (pages, blog, products, categories, settings)
 - `app/api/` — route handlers
@@ -61,12 +61,17 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
   - `hooks/use-notifications.ts` — inbox client (lista paginada, unread polling 30s, mark-read, soft-delete, preferencias)
 - `public/` — assets estáticos; `public/sw.js` es el Service Worker de push (estático, sin build)
 - `lib/` — lógica de negocio
-  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS)
+  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`)
   - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder
-  - `lib/auth/` — guards, validaciones, schemas
-  - `lib/audit/` — helpers de auditoría
+  - `lib/notifications/` — motor de notificaciones: `engine.ts` (inbox-first + dedup por groupId + dispatch), `events.ts` (tipos de evento), `priority.ts` (P1-P3 + TYPE_ICONS), `triggers.ts` (ejemplos: `account.welcome`, `account.email_verified`)
+  - `lib/push/` — infraestructura Web Push: `sender.ts` (web-push + VAPID, manejo 404/410 → revoke), `preferences.ts` (canal/categoría), `push-log.ts` (log de envíos)
+  - `lib/modules/harness/` — módulos del harness de validación: `risk-policy.ts` (tipos RiskLevel/RiskResult)
+  - `lib/policy/` — reglas de riesgo: `risk-rules.js` (CJS, JSDoc types, patrones de archivos sensibles)
+  - `lib/auth/` — guards, validaciones, schemas (`admin-guard.ts`, `password.ts`, `protected-routes.ts`)
+  - `lib/audit/` — helpers de auditoría (20+ eventos: auth, avatar, terms, push, notifications, marketing)
   - `lib/api-docs/` — spec OpenAPI de endpoints
   - `lib/rate-limit.ts` — rate limiting por IP
+  - `lib/validations/notifications.ts` — schemas Zod para endpoints de notificaciones
 
 ### Caché del CMS de Marketing
 - Las queries Drizzle (`lib/db/queries/marketing/*`) son puras y NO cachean.
@@ -74,6 +79,16 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 - Toda mutación admin revalida los tags de la entidad afectada vía `revalidateTag` (helper `invalidateForEntity`); invalidación manual: `POST /api/admin/marketing/revalidate`.
 - Slugs reservados para `/[slug]`: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings).
 - Esquema de DB: enums `marketing_status` (draft/published) y `marketing_block_type` (10 block types); tablas `marketing_pages`, `marketing_sections` (FK page cascade, índice page_id+sort_order), `marketing_posts`, `marketing_products` (FK categoría set null, índice category_id, `price` numeric → string en pg), `marketing_categories`, `marketing_settings` (PK key). Migración baseline: `drizzle/0000_*.sql`.
+
+### Push Notifications + Notification Inbox
+
+- **Tablas DB** (4): `notifications` (inbox con type/priority/title/body/read/deletedAt/groupId), `push_subscriptions` (Web Push endpoints por usuario, status active/revoked), `push_click_events` (CTR analytics), `notification_preferences` (canal × categoría, UNIQUE userId+channel+category).
+- **Enums DB** (5): `notification_type_enum`, `notification_priority_enum` (P1-P3), `notification_category_enum` (system/account/billing/marketing/social/custom), `push_subscription_status` (active/revoked), `notification_channel` (inbox/push).
+- **Índices**: `notifications_user_deleted_idx`, `notifications_category_idx`, `push_subscriptions_user_endpoint_idx` (UNIQUE), `push_subscriptions_user_status_idx`, `push_subscriptions_status_idx`, `push_subscriptions_endpoint_idx`, `push_click_events_user_clicked_idx`, `notification_preferences_user_channel_category_idx` (UNIQUE).
+- **Migraciones**: `0000_narrow_puff_adder.sql` (baseline + marketing), `0001_romantic_gambit.sql` (avatar + terms), `0002_slippery_satana.sql` (session_config TTL), `0003_tired_tenebrous.sql` (notifications + push).
+- **Engine**: `lib/notifications/engine.ts` — inbox-first (siempre persiste), dedup por `groupId` (ventana 24h), dispatch a canales habilitados según preferencias.
+- **Push sender**: `lib/push/sender.ts` — web-push + VAPID, manejo 404/410 → revoke automático de suscripción.
+- **Feature flags**: `lib/notifications/feature-flags.ts` (`isInboxEnabled`, `isPushEnabled`) con patrón cache de marketing.
 - `tests/`
   - `tests/unit/` — Jest (`.test.ts`)
   - `tests/api/` — Playwright API (`.spec.ts`)
