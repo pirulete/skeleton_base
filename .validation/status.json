@@ -1,7 +1,7 @@
 {
   "status": "pass",
-  "last_validated": "2026-08-23T18:31:04.150Z",
-  "gates_passed": 18,
+  "last_validated": "2026-09-17T02:42:45.287Z",
+  "gates_passed": 23,
   "gates_failed": 0,
   "gates_warning": 0,
   "failed_gates": [],
@@ -22,14 +22,18 @@
     "code_review",
     "audit_deps",
     "env_vars",
+    "features_check",
     "migrations_check",
     "snapshot_check",
+    "docs_check",
+    "artifact_completeness",
     "security_check",
     "file_size",
-    "coverage_check",
     "evidence_check",
+    "risk_policy",
+    "coverage_check",
     "loop_metrics"
   ],
   "test_coverage_delta": 0,
-  "message": "✅ All 18 gates passed."
+  "message": "✅ All 23 gates passed."
 }

@@ -1,15 +1,16 @@
 {
-  "timestamp": "2026-08-23T18:31:04.147Z",
-  "sha": "6df465c682f415fd7a472ff518c7b10f77a8d041",
+  "timestamp": "2026-09-17T02:42:45.283Z",
+  "sha": "621c9dc82a5ed1b362ca602e3dec09f489233f5f",
   "env": "local",
   "riskLevel": "LOW",
+  "most_sensitive_file": null,
   "completionClaim": true,
   "gatesRun": {
     "typecheck": {
       "status": "pass",
       "command": "npx tsc --noEmit",
       "exitCode": 0,
-      "durationMs": 5301,
+      "durationMs": 7555,
       "testCount": null,
       "testDelta": null
     },
@@ -17,7 +18,7 @@
       "status": "pass",
       "command": "pnpm run lint",
       "exitCode": 0,
-      "durationMs": 8523,
+      "durationMs": 11011,
       "testCount": null,
       "testDelta": null
     },
@@ -25,15 +26,15 @@
       "status": "pass",
       "command": "bash -c 'set -o pipefail; pnpm run test:unit 2>&1 | tail -40'",
       "exitCode": 0,
-      "durationMs": 6026,
-      "testCount": 166,
+      "durationMs": 6131,
+      "testCount": 247,
       "testDelta": 0
     },
     "api_tests": {
       "status": "pass",
       "command": "npx playwright test tests/api/ --reporter=list 2>&1 | tail -30",
       "exitCode": 0,
-      "durationMs": 2997,
+      "durationMs": 3018,
       "testCount": null,
       "testDelta": null
     },
@@ -41,7 +42,7 @@
       "status": "pass",
       "command": "npx playwright test tests/e2e/ --reporter=list 2>&1 | tail -30",
       "exitCode": 0,
-      "durationMs": 22831,
+      "durationMs": 22584,
       "testCount": null,
       "testDelta": null
     },
@@ -49,7 +50,7 @@
       "status": "pass",
       "command": "npx next build",
       "exitCode": 0,
-      "durationMs": 22924,
+      "durationMs": 25031,
       "testCount": null,
       "testDelta": null
     },
@@ -57,7 +58,7 @@
       "status": "pass",
       "command": "pnpm run security:secrets 2>&1 | tail -20",
       "exitCode": 0,
-      "durationMs": 821,
+      "durationMs": 1114,
       "testCount": null,
       "testDelta": null
     },
@@ -65,7 +66,7 @@
       "status": "pass",
       "command": "pnpm run security:sast 2>&1 && echo '---JSON-REPORT---' && cat .validation/semgrep-report.json",
       "exitCode": 0,
-      "durationMs": 13643,
+      "durationMs": 15775,
       "testCount": null,
       "testDelta": null
     },
@@ -81,7 +82,7 @@
       "status": "pass",
       "command": "node scripts/ocr-review.js 2>&1",
       "exitCode": 0,
-      "durationMs": 93,
+      "durationMs": 97,
       "testCount": null,
       "testDelta": null
     },
@@ -89,7 +90,7 @@
       "status": "pass",
       "command": "pnpm run security:deps 2>&1 | tail -30",
       "exitCode": 0,
-      "durationMs": 3557,
+      "durationMs": 5429,
       "testCount": null,
       "testDelta": null
     },
@@ -97,9 +98,15 @@
       "status": "pass",
       "command": "node scripts/check-env-vars.js 2>&1",
       "exitCode": 0,
-      "durationMs": 118,
+      "durationMs": 151,
       "testCount": null,
       "testDelta": null
+    },
+    "features_check": {
+      "status": "pass",
+      "command": null,
+      "exitCode": null,
+      "durationMs": null
     },
     "migrations_check": {
       "status": "pass",
@@ -108,6 +115,18 @@
       "durationMs": null
     },
     "snapshot_check": {
+      "status": "pass",
+      "command": null,
+      "exitCode": null,
+      "durationMs": null
+    },
+    "docs_check": {
+      "status": "pass",
+      "command": null,
+      "exitCode": null,
+      "durationMs": null
+    },
+    "artifact_completeness": {
       "status": "pass",
       "command": null,
       "exitCode": null,
@@ -125,13 +144,19 @@
       "exitCode": null,
       "durationMs": null
     },
-    "coverage_check": {
+    "evidence_check": {
       "status": "pass",
       "command": null,
       "exitCode": null,
       "durationMs": null
     },
-    "evidence_check": {
+    "risk_policy": {
+      "status": "pass",
+      "command": null,
+      "exitCode": null,
+      "durationMs": null
+    },
+    "coverage_check": {
       "status": "pass",
       "command": null,
       "exitCode": null,

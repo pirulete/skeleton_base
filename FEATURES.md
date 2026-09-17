@@ -145,7 +145,7 @@ El diff `eda408ce..HEAD` de StreetMove agrega helpers de auditoría genéricos p
 
 ### SKIP (dominio StreetMove / ya portado)
 
-- `schema.ts` (avatarUrl ya portado; pushPreferences/notificationCategory/refresh_tokens son dominio o I4 Push), `queries/auth.ts` `updateUserAvatar` (ya existe), `queries/index.ts` (sin queries/notifications en skeleton), `lib/db/index.ts` (max:5 ya existe), `lib/utils.ts` `formatDocumentBytes` (ya existe), `next.config.mjs` (CSP frame-src + remotePatterns blob ya portados; serwist SKIP), `scripts/migrate.ts` (verificación plan_type = dominio), `package.json` (test:mutation requiere stryker; serwist/web-push/blob = I4 Push), `lib/validations/notifications.ts` (módulo inexistente en skeleton), AGENTS.md (reglas ya presentes; entries version.ts/ROADMAP.md = release-process StreetMove).
+- `schema.ts` (avatarUrl ya portado; pushPreferences/notificationCategory/refresh_tokens son dominio o I4 Push), queries/auth.ts `updateUserAvatar` (ya existe), queries/index.ts (sin queries/notifications en skeleton), `lib/db/index.ts` (max:5 ya existe), `lib/utils.ts` `formatDocumentBytes` (ya existe), `next.config.mjs` (CSP frame-src + remotePatterns blob ya portados; serwist SKIP), `scripts/migrate.ts` (verificación plan_type = dominio), `package.json` (test:mutation requiere stryker; serwist/web-push/blob = I4 Push), `lib/validations/notifications.ts` (módulo inexistente en skeleton), AGENTS.md (reglas ya presentes; entries version.ts/ROADMAP.md = release-process StreetMove).
 
 ## ✨ Sync StreetMove → skeleton: session_config + TTL configurable + sesiones persistentes (2026-09-16)
 
@@ -163,7 +163,7 @@ El diff `eda408ce..HEAD` de StreetMove introduce TTL de sesión configurable (`s
 ### Solución Implementada
 
 - **DB**: tabla singleton `session_config` (`access_token_ttl` default 15) + migración `drizzle/0002_slippery_satana.sql` vía `db:generate`.
-- **Queries**: `lib/db/queries/session-config.ts` (`getSessionConfig`/`updateSessionConfig`) con fallback env `SESSION_ACCESS_TOKEN_TTL` leído en call-time (no module-load) para testabilidad; export en `queries/index.ts`.
+- **Queries**: `lib/db/queries/session-config.ts` (`getSessionConfig`/`updateSessionConfig`) con fallback env `SESSION_ACCESS_TOKEN_TTL` leído en call-time (no module-load) para testabilidad; export en lib/db/queries/index.ts.
 - **auth.ts**: `validateCredentials` y sliding session del callback `jwt` leen el TTL de `session_config` con try-catch graceful (fallback 15 min si la tabla no existe). `session.maxAge` 15 min → 30 días (JWT cookie long-lived; el gate real es la sesión DB + sliding window).
 - **Env**: `SESSION_ACCESS_TOKEN_TTL` documentada en `.env.example`.
 
@@ -203,12 +203,11 @@ El skeleton no tiene notificaciones push ni inbox. El sitio público (marketing 
 - **Push**: `lib/push/sender.ts` (web-push + VAPID), `preferences.ts`, `push-log.ts`; `public/sw.js`; soft-prompt + SW registrar.
 - **API**: 13 endpoints (user push: subscription/vapid-key/click; user notifications: list/batch/[id]/unread-count/preferences; admin: settings GET/PUT con auditoría).
 - **UI**: badge, dropdown, item, filters, preference-toggles, inbox page `app/(app)/notifications`, admin page `app/admin/notifications`.
-- **Feature flags**: `lib/notifications/feature-flags.ts` (`isInboxEnabled`, `isPushEnabled`) con patrón cache de marketing.
 - **Deps**: `web-push` (^3.6.7) + `@types/web-push` (dev). **Env**: `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (server-only), `VAPID_SUBJECT`.
 
 ### Tests (requeridos)
 
-- Unit: engine (dedup), priority, sender (404/410 → revoke), preferences, queries notifications/push, feature-flags, hooks.
+- Unit: engine (dedup), priority, sender (404/410 → revoke), preferences, queries notifications/push, hooks.
 - API: subscription, vapid-key, notifications, unread-count, preferences, admin settings — guard 401/403 + happy-path SQL real.
 - E2E: `tests/e2e/notifications.spec.ts` (soft-prompt → subscribe → badge → dropdown → inbox → admin toggle).
 
@@ -328,7 +327,7 @@ El sitio público del skeleton es solo placeholders (login, register, home está
 ### Cambios de DB Implementados (Fase 1 · @db-engineer, 2026-08-09)
 
 - **Schema**: +2 enums (`marketing_status`, `marketing_block_type`), +6 tablas (`marketing_pages`, `marketing_sections`, `marketing_posts`, `marketing_products`, `marketing_categories`, `marketing_settings`), relations Drizzle, índices `(page_id, sort_order)` y `(category_id)`, FK sections→pages `onDelete cascade`, products→categories `onDelete set null`, slugs UNIQUE.
-- **Migración**: `drizzle/0000_narrow_puff_adder.sql` generada con `pnpm run db:generate` (baseline completo del repo: 10 tablas). `_journal.json` cronológico (idx 0). Sin SQL a mano ni custom SQL.
+- **Migración**: `drizzle/0000_narrow_puff_adder.sql` generada con `pnpm run db:generate` (baseline completo del repo: 10 tablas). drizzle/meta/_journal.json cronológico (idx 0). Sin SQL a mano ni custom SQL.
 - **Queries**: `lib/db/queries/marketing/` (pages, sections, posts, products, categories, settings) — puras sin caché; `getPageBySlug` batched (sin N+1); `reorderSections` batch con paso 1024; productos con left join a categoría; `price` documentado como string (numeric pg).
 - **Tests unit**: `tests/unit/marketing/schema.test.ts` + `queries.test.ts` — 44 tests verdes.
 - Docs: `production_artifacts/2026-08-08-marketing-cms/db-plan.md`, `migration-notes.md`.
@@ -344,7 +343,7 @@ El sitio público del skeleton es solo placeholders (login, register, home está
 
 - `lib/db/schema.ts`, `lib/db/queries/` — tablas y queries marketing
 - `lib/marketing/` — schemas Zod, cache helpers, reserved-slugs
-- `app/(public)/layout.tsx`, `app/page.tsx`, `app/blog/*`, `app/shop/*`, `app/[slug]/page.tsx`
+- `app/(public)/layout.tsx`, `app/(public)/page.tsx`, `app/(public)/blog/*`, `app/(public)/shop/*`, `app/(public)/[slug]/page.tsx`
 - `components/marketing/blocks/*` — 10 componentes de bloque
 - `app/api/public/*`, `app/api/admin/marketing/*`
 - `app/admin/marketing/*` — CRUD UI
@@ -364,10 +363,10 @@ El sitio público del skeleton es solo placeholders (login, register, home está
 - **UI wrappers**: `aspect-ratio`, `separator`, `navigation-menu` (Radix) y `carousel` (embla, accesible, con `orientation` en contexto).
 - **10 blocks** (`components/marketing/blocks/`): hero, features_grid, pricing, testimonials (carousel), cta_banner, faq, contact_form (client, POST `/api/public/contact`), stats, product_grid y blog_list (client, consumen la API pública cacheada para poder renderizarse también en el preview admin con un solo renderer). Estados loading/empty/error (`block-states.tsx`); error en preview admin con `showErrors`.
 - **Layout público** (`components/layout/`): `header.tsx` (client, nav desktop con navigation-menu + drawer móvil vaul, fallback mínimo si CMS vacío), `footer.tsx`, `nav-menu.tsx`.
-- **Rutas públicas**: `app/(public)/layout.tsx` con header/footer dinámicos desde `getCachedNavigation`; `page.tsx` renderiza `home` desde DB con fallback al hero estático; `[slug]/page.tsx` (reserved → notFound + `generateMetadata`); `blog/page.tsx`, `blog/[slug]/page.tsx` (contenido tipográfico validado con Zod), `shop/page.tsx`, `shop/[slug]/page.tsx`; `loading.tsx` con `BlockSkeleton`.
+- **Rutas públicas**: `app/(public)/layout.tsx` con header/footer dinámicos desde `getCachedNavigation`; page.tsx renderiza `home` desde DB con fallback al hero estático; app/(public)/[slug]/page.tsx (reserved → notFound + `generateMetadata`); app/(public)/blog/page.tsx, app/(public)/blog/[slug]/page.tsx (contenido tipográfico validado con Zod), app/(public)/shop/page.tsx, app/(public)/shop/[slug]/page.tsx; `loading.tsx` con `BlockSkeleton`.
 - **API pública** (`app/api/public/`): `pages/[slug]`, `posts`, `posts/[slug]`, `products`, `products/[slug]`, `settings/navigation` (GET cacheadas con `Cache-Control: public, s-maxage=300`) y `contact` (POST, Zod + rate limit `checkPublicRateLimit`).
 - **Seed local**: `scripts/seed-marketing.ts` (`pnpm run seed:marketing`) — home publicada con 4 secciones, settings, categoría + 2 productos, 2 posts.
-- **API docs**: `lib/api-docs/paths/public-marketing.ts` + `schemas/marketing.ts` compuestos en `spec.ts` (tag `Marketing Public`).
+- **API docs**: `lib/api-docs/paths/public-marketing.ts` + lib/api-docs/schemas/marketing.ts compuestos en `spec.ts` (tag `Marketing Public`).
 
 ### Tests (Fase 2-3)
 
@@ -383,7 +382,7 @@ El sitio público del skeleton es solo placeholders (login, register, home está
 - **Slug checks**: reservados (`isReservedSlug` → 400) y duplicados (409).
 - **Admin UI** (`app/admin/marketing/` + `components/admin/marketing/`): layout con sidebar (Pages/Blog/Products/Categories/Settings), listados con Table + Badge estado + publish/unpublish + AlertDialog delete; Stack Builder de página (Tabs Editar/Preview, preview con `<BlockRenderer showErrors>`), `section-stack` con DnD nativo HTML5 + botones up/down, `section-editor` + `section-type-forms/` (10 forms por blockType sobre primitivas compartidas), `post-editor` (bloques heading/paragraph/list), `product-editor` (categorías en Select), `category-manager`, `settings-form` (siteName/logo/navLinks/footerLinks). Feedback con Sonner.
 - **Hook** `hooks/use-admin-fetch.ts`: fetch con loading/error/reload compliant con `react-hooks/set-state-in-effect`.
-- **API docs**: `lib/api-docs/paths/admin-marketing.ts` (14 paths) + schemas admin en `schemas/marketing.ts`, compuestos en `spec.ts` con tag `Marketing Admin`.
+- **API docs**: `lib/api-docs/paths/admin-marketing.ts` (14 paths) + schemas admin en lib/api-docs/schemas/marketing.ts, compuestos en `spec.ts` con tag `Marketing Admin`.
 
 ### Tests (Fase 4)
 
@@ -426,12 +425,12 @@ El skeleton no tenía endpoints para push subscriptions (Web Push/VAPID), inbox 
 - **Admin** (guardAdmin + auditoría): `GET/PUT /api/admin/notifications/settings` — toggles `pushEnabled`/`inboxEnabled` persistidos en `marketing_settings` (keys `notifications.*`), default pushEnabled = VAPID configurado, revalidateTag(`settings`).
 - **Queries nuevas** en `lib/db/queries/notifications.ts`: `setNotificationsRead` (batch read/unread), `getNotificationPreferences`, `upsertNotificationPreference`.
 - **Validaciones** `lib/validations/notifications.ts`: subscribe, unsubscribe, click, query, markRead, markSingleRead, params uuid, preference, admin settings.
-- **api-docs**: 13 endpoints en `lib/api-docs/paths/notifications.ts` + schemas en `schemas/notifications.ts`.
+- **api-docs**: 13 endpoints en `lib/api-docs/paths/notifications.ts` + schemas en lib/api-docs/schemas/notifications.ts.
 
 ### Archivos Modificados
 
-- `app/api/user/push/{vapid-key,subscription,click}/route.ts` (nuevos)
-- `app/api/user/notifications/route.ts`, `app/api/user/notifications/[id]/route.ts`, `app/api/user/notifications/{unread-count,preferences}/route.ts` (nuevos)
+- app/api/user/push/vapid-key/route.ts, app/api/user/push/subscription/route.ts, app/api/user/push/click/route.ts (nuevos)
+- `app/api/user/notifications/route.ts`, `app/api/user/notifications/[id]/route.ts`, app/api/user/notifications/unread-count/route.ts, app/api/user/notifications/preferences/route.ts (nuevos)
 - `app/api/admin/notifications/settings/route.ts` (nuevo)
 - `lib/validations/notifications.ts` (nuevo), `lib/db/queries/notifications.ts` (3 queries nuevas)
 - `lib/api-docs/paths/notifications.ts`, `lib/api-docs/schemas/notifications.ts`, `lib/api-docs/spec.ts`
