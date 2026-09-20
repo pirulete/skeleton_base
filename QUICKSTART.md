@@ -91,3 +91,30 @@ Cómo funciona:
 - El script recuerda el último SHA de StreetMove en `.validation/sync-state.json`; solo reporta lo que cambió desde entonces.
 
 > La primera vez todo lo de REVIEW aparece como "primera sync — revisar adaptación" (es el diff intencional de generificación). En las siguientes corridas solo verás cambios nuevos.
+
+---
+
+## Opcion rapida: Blueprint
+
+Si prefieres un setup automatizado:
+
+```bash
+# 1. Preparar respuestas
+cp blueprint/answers-example.json blueprint/answers.json
+# Editar blueprint/answers.json con tus respuestas
+
+# 2. Ejecutar scaffolding
+node scripts/init-project.mjs --from-blueprint blueprint/answers.json
+
+# 3. Verificar
+cd ../mi-proyecto
+node scripts/validate-harness.js --all
+```
+
+O con flags directos:
+
+```bash
+node scripts/init-project.mjs --name "mi-app" --pattern saas --lang es --dry-run
+```
+
+Detalle completo en `blueprint/README.md`.

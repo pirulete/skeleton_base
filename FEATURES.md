@@ -1,5 +1,39 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Project Blueprint: questionnaire + scaffolding para nuevos proyectos (2026-09-16)
+
+> status: proposed
+> release: v0.3
+> date: 2026-09-16
+> change_id: project-blueprint
+> module: infra
+> tags: [blueprint, scaffolding, templates, init]
+
+### Problema
+
+Cada proyecto nuevo requiere ~2 horas de setup manual (copiar, renombrar, configurar, migrar). No hay questionnaire que guíe las decisiones, ni templates por tipo de proyecto, ni script de scaffolding.
+
+### Solución Implementada
+
+- **`blueprint/questionnaire.md`** — 15 preguntas agrupadas en 3 bloques (Identidad, Features, Dominio) con tipos de respuesta definidos.
+- **`blueprint/config-mapping.md`** — mapeo respuestas → acciones concretas (archivo a tocar + valor a escribir).
+- **`blueprint/patterns/*.md`** — 5 templates de proyecto (saas, ecommerce, blog, services, education) con schema base, endpoints y UI pages.
+- **`blueprint/templates/*.ts`** — snippets de schema, queries, API y tests.
+- **`scripts/init-project.mjs`** — scaffolding automatizado: copia + renombrado + env + migrate + validate; acepta `--from-blueprint answers.json`.
+- **`blueprint/README.md`** — documentación del flujo completo.
+
+### Archivos Modificados
+
+- `blueprint/questionnaire.md`, `blueprint/config-mapping.md`, `blueprint/patterns/*.md`, `blueprint/templates/*.ts`, `scripts/init-project.mjs`, `blueprint/README.md` (nuevos)
+
+### Tests
+
+- `tests/unit/init-project.test.ts` — smoke test del script (dry-run con answers.json mínimo).
+
+### Variables de Entorno
+
+Ninguna nueva.
+
 ## ✨ Harness refactor: módulos + risk-rules (2026-09-16)
 
 > status: released
