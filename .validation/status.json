@@ -1,13 +1,11 @@
 {
   "status": "pass",
-  "last_validated": "2026-09-17T02:42:45.287Z",
+  "last_validated": "2026-10-29T14:13:03.856Z",
   "gates_passed": 23,
   "gates_failed": 0,
   "gates_warning": 0,
   "failed_gates": [],
-  "warning_gates": [
-    "loop_metrics"
-  ],
+  "warning_gates": [],
   "risk_level": "LOW",
   "gates_run": [
     "typecheck",

@@ -1,5 +1,43 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase G — CI completo + health sha (identidad de deploy) — 2026-10-29
+
+> status: released
+> release: v0.2
+> date: 2026-10-29
+> change_id: 2026-10-29-ci-health-sha
+> module: infra
+> tags: [ci, health, deploy, workflows]
+
+### Problema
+
+El skeleton solo tenía `ci.yml` (gates estáticos en `push`): **no corría API tests ni E2E**, y `/api/health` no exponía identidad de deploy → era imposible verificar en CI que el deploy en producción sirve el commit recién mergeado (incidente 2026-10-26: el alias aceptaba el deploy anterior con solo-200). Sin `post-deploy.yml` ni `e2e-preview.yml`, no había poll por SHA ni smoke de previews.
+
+### Solución Implementada
+
+- **`lib/health/deploy-sha.ts`**: helper puro `resolveDeploySha(env = process.env)` = `VERCEL_GIT_COMMIT_SHA || VERCEL_GIT_COMMIT_ID || null` (`||` trata `""` como ausente; sin literal `"dev"` — rompería el poll estricto). Env inyectable → unit test sin tocar `process.env`.
+- **`/api/health`**: campo aditivo `sha` en **ambos** payloads (200 healthy + 500 unhealthy) — retrocompatible (0 consumidores existentes). `HealthResponse` en `lib/api-docs/spec.ts` actualizado (`sha` string nullable).
+- **`ci.yml`**: trigger `push + pull_request`; paso **API tests** post-Build solo en PRs internos (`head.repo.full_name == repository`, sin `pull_request_target`), `DATABASE_URL`/`NEXTAUTH_SECRET` solo a nivel de paso, readiness `/api/health` ≤120s y **`npx playwright test tests/api/` directo** (O2: el gate `--api` es warning + sin pipefail + timeout 120s → no bloquearía). **O1**: fallback dummy `NEXTAUTH_SECRET` a nivel job (Build de fork PRs no falla). **O4**: guard de ambos secrets → skip con `::warning::` + exit 0. **O7**: `cancel-in-progress` condicional a PR.
+- **`post-deploy.yml`** (nuevo): poll **estricto** por `sha == github.sha` portado literal de latampay (backoff 5s→60s, 600s, `jq -r '.sha // empty'`, sin fallback solo-200). **O3**: var `NEXT_PUBLIC_BASE_URL` ausente → skip con warning (run verde) en vez de `exit 1`; smoke condicional a `hashFiles('scripts/smoke.mjs')` (script no portado — YAGNI); sin paso check-runs (D4).
+- **`e2e-preview.yml`** (nuevo): dispatch-only (input `preview-url` o var `PREVIEW_URL`), `continue-on-error: true`, suites públicas reales (`marketing-public`, `public-sitemap` — **16 specs de tests/api/** en CI, no 22: O5), bug de `echo` doble del port corregido (`$GITHUB_OUTPUT`).
+- **Docs**: sección `CI/CD y Deploy` en ARCHITECTURE.md, sección CI comentada en `.env.example`, artefactos corregidos (O5 cifra de specs, O6 `--api-docs` inexistente → typecheck).
+
+### Archivos Modificados
+
+- `lib/health/deploy-sha.ts` (nuevo), `app/api/health/route.ts`, `lib/api-docs/spec.ts`
+- `.github/workflows/ci.yml` (edit), `.github/workflows/post-deploy.yml` (nuevo), `.github/workflows/e2e-preview.yml` (nuevo)
+- `tests/unit/deploy-sha.test.ts` (nuevo)
+- `.env.example`, `ARCHITECTURE.md`, `FEATURES.md`, `production_artifacts/2026-10-29-ci-health-sha/`
+
+### Tests
+
+- `tests/unit/deploy-sha.test.ts` — 4 casos: prefiere `VERCEL_GIT_COMMIT_SHA`, cae a `VERCEL_GIT_COMMIT_ID`, `null` sin env, `""` tratado como ausente (`||`).
+- API/E2E: sin specs nuevos (endpoint preexistente, 0 tests/UI leen el payload); el paso CI reutiliza los 16 specs de `tests/api/` y `e2e-preview.yml` los 2 specs públicos de `tests/e2e/`.
+
+### Variables de Entorno
+
+Ninguna nueva en runtime. Documentadas (comentadas) en `.env.example` para GitHub: `DATABASE_URL_PREVIEW`, `NEXTAUTH_SECRET_PREVIEW` (secrets, environment preview), `NEXT_PUBLIC_BASE_URL` (var, environment production), `PREVIEW_URL` (var, environment preview). El gate `--env-vars` no las exige (no aparecen como `process.env.*` en código TS).
+
 ## ✨ Domain blocks inyectables por el blueprint (Fase F) — 2026-10-29
 
 > status: released
@@ -16,8 +54,8 @@ El CMS renderiza 10 config blocks cuyo contenido vive en la config JSON de la se
 ### Solución Implementada
 
 - **Opción A (inyección)**: módulo opcional versionado en `blueprint/templates/domain-blocks/profiles/` (13 artefactos: schema/registry snippets, preview client, block server, dispatcher `SectionBlock`, query con cache tag `domain:profiles` + `safe()` → `[]`, form, seed idempotente, README de rename y 3 tests) que `scripts/init-project.mjs` inyecta en el clon con `--domain-block profiles` (flag nuevo + `VALID_DOMAIN_BLOCKS` + mapeo `pick('domainBlock', blueprint.Q16)`). El skeleton queda intacto: **cero diff en `drizzle/` y `lib/db/schema.ts`**.
-- **Doble registro** (H1: `block-renderer.tsx` es `"use client"`): `ProfileGridBlock` (server, DB) en `DOMAIN_BLOCKS` de `components/marketing/section-block.tsx` — dispatcher server con fallback a `BlockRenderer` que parchea solo las 2 páginas públicas; `ProfileGridPreview` (client, sin DB) en `BLOCKS` + `section-type-forms/index.tsx` (label/form/`defaultBlockConfig`). Selector admin y API quedan cubiertos vía `BLOCK_TYPE_REGISTRY` (H3); sin endpoints nuevos (D4).
-- **`anchors.json` fuente única** (D5): 18 ops replace/replaceAll + 1 append + 9 copies, ejecutadas por el script y **validadas contra el baseline** por el drift guard `tests/unit/blueprint-domain-blocks.test.ts` (gate `unit`; `find` ×`expectCount` + replace no pre-aplicado + snippets transpilan + registry-snippet `safeParse` + baseline 10/10 + `tsconfig.exclude`). Ajuste O1 del design-review: el guard usa el marker `.validation/injected` (que escribe el script tras inyectar) para saltarse en clon las aserciones de "baseline limpio" (ahí son 11).
+- **Doble registro** (H1: `block-renderer.tsx` es `"use client"`): `ProfileGridBlock` (server, DB) se inyecta como `DOMAIN_BLOCKS` de components/marketing/section-block.tsx (dispatcher server — snippet en `blueprint/templates/domain-blocks/profiles/section-block.tsx` — que parchea solo las 2 páginas públicas con fallback a `BlockRenderer`); `ProfileGridPreview` (client, sin DB) se registra en `BLOCKS` + el form del selector de bloques (snippet en `blueprint/templates/domain-blocks/profiles/form.tsx`). Selector admin y API quedan cubiertos vía `BLOCK_TYPE_REGISTRY` (H3); sin endpoints nuevos (D4).
+- **`anchors.json` fuente única** (D5): 16 ops replace/replaceAll + 1 append + 9 copies, ejecutadas por el script y **validadas contra el baseline** por el drift guard `tests/unit/blueprint-domain-blocks.test.ts` (gate `unit`; `find` ×`expectCount` + replace no pre-aplicado + snippets transpilan + registry-snippet `safeParse` + baseline 10/10 + `tsconfig.exclude`). Ajuste O1 del design-review: el guard usa el marker `.validation/injected` (que escribe el script tras inyectar) para saltarse en clon las aserciones de "baseline limpio" (ahí son 11).
 - **init-project**: modo inyección-only sobre clon existente (H8: target poblado + `--domain-block` explícito + parece clon → solo inyecta), `--dry-run` listando el plan completo, idempotencia total (registry con el block → skip; op aplicada → skip; ancla ausente → error fatal accionable), flujo fresh-clone `copies+ops → pnpm install → db:generate offline (graceful + verificación warn de _journal.json y SQL) → db:migrate (graceful) → seed (graceful, count-guard, exit 0)`.
 - **Blueprint**: Q16 (`null | "profiles"`) en `questionnaire.md` + `config-mapping.md` (tabla + mapping JSON) + `answers-example.json` + FAQ y fila Q16 en `blueprint/README.md` + ejemplo `--domain-block profiles` en `QUICKSTART.md`.
 - **Docs**: `ARCHITECTURE.md` §Domain blocks inyectables (patrón de 3 registros, anclas, flujo en clon, marker); feature-spec §Alcance reconciliado con D1 (preview client en `BLOCKS` + registro server en `DOMAIN_BLOCKS`), D3 (tabla `domain_profiles`) y AC1 (seed ejecutado **o degradado con warning**).
@@ -33,9 +71,9 @@ El CMS renderiza 10 config blocks cuyo contenido vive en la config JSON de la se
 
 ### Tests
 
-- `tests/unit/blueprint-domain-blocks.test.ts` — drift guard: 13 artefactos + 18 anclas ×expectCount contra el baseline + replace no pre-aplicado + 8 snippets TS transpilan sin errores de sintaxis + `profileGridSchema.safeParse` (defaults ok, 0/99 fallan) + tolerancia `parseBlockConfig('block_inexistente')` + `tsconfig.exclude`; con `.validation/injected` (clon) salta solo lo baseline-dependent (20 skipped verificados en clon inyectado).
+- `tests/unit/blueprint-domain-blocks.test.ts` — drift guard: 13 artefactos + 16 anclas ×expectCount contra el baseline + replace no pre-aplicado + 8 snippets TS transpilan sin errores de sintaxis + `profileGridSchema.safeParse` (defaults ok, 0/99 fallan) + tolerancia `parseBlockConfig('block_inexistente')` + `tsconfig.exclude`; con `.validation/injected` (clon) salta solo lo baseline-dependent (20 skipped verificados en clon inyectado).
 - `tests/unit/blueprint/init-project.test.ts` (+1) — `--domain-block invalido` sale con error listando `profiles`.
-- En el clon (viajan por `copies`): `tests/unit/domain-blocks-profiles.test.ts` (defaults/rechazo del schema + `safeProfiles` → `[]` con DB caída), `tests/api/admin/marketing/profile-grid-happy.spec.ts` (POST secciones `profile_grid` con SQL real: 201 + config persistida + defaults + 400 limit 99; guards ya cubiertos por `guard.spec.ts`), `tests/e2e/profile-grid-block.spec.ts` (página publicada + seed 2 perfiles → nombres visibles en `/{slug}` + sección con config inválida no rompe la página).
+- En el clon (viajan por `copies`; en el skeleton viven en el template): `blueprint/templates/domain-blocks/profiles/tests/unit/domain-blocks-profiles.test.ts` (defaults/rechazo del schema + `safeProfiles` → `[]` con DB caída), `blueprint/templates/domain-blocks/profiles/tests/api/profile-grid-happy.spec.ts` (POST secciones `profile_grid` con SQL real: 201 + config persistida + defaults + 400 limit 99; guards ya cubiertos por `guard.spec.ts`), `blueprint/templates/domain-blocks/profiles/tests/e2e/profile-grid-block.spec.ts` (página publicada + seed 2 perfiles → nombres visibles en `/{slug}` + sección con config inválida no rompe la página).
 - Verificación E2E de inyección (clon real temporal): schema/enum/registry (11 keys) parcheados, migración `0007` generada por `db:generate` offline con `ADD VALUE 'profile_grid'` + `CREATE TABLE "domain_profiles"`, `tsc --noEmit` en verde en el clon (red H4), drift guard skipea con el marker, re-ejecución → "ya inyectado, omitiendo", dir temporal limpiado.
 
 ### Variables de Entorno

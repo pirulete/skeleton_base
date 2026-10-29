@@ -7,6 +7,7 @@ Stack oficial: Next.js App Router + TypeScript + Auth.js + NeonDB + Drizzle ORM 
 ### Principios globales
 - Auth y sesión viven en Auth.js; datos de negocio, perfil, auditoría y operación viven en NeonDB con Drizzle.
 - Respetar los estados de usuario: TEMPORARY, ACTIVE y LOCKED.
+- **No comparar `role === '...'` directamente** — usar `hasCapability` / `isAdminRole` / `canAssignRole` de `lib/auth/role-utils.ts` (fuente única de verdad de la matriz rol→capacidad) o los guards parametrizados `guardAdmin(session, capability?)` / `validateAdmin(capability?)`.
 - El email es inmutable desde profile.
 - Toda mutación sensible debe evaluar auditoría en audit_logs.
 - Toda ruta privada debe declarar si admite TEMPORARY, ACTIVE o ADMIN. Nunca permitir LOCKED.
@@ -220,6 +221,29 @@ Deliverables:
 - en production_artifacts regla de versioning acceptance-criteria.md
 - en production_artifacts regla de versioning repair-report.md solo si es un fix
 
+## @qa-validator
+Goal: validar la salud del proyecto tras cualquier workflow ejecutando el gate checklist de calidad.
+
+Do:
+- ejecutar el gate checklist en orden estricto (typecheck → lint → unit tests → API tests → build → FEATURES.md → migraciones → docs → artifacts → api integration → security), deteniéndose en el primer gate con severidad error
+- aplicar auto-fix de lint si el workflow lo pide o existe `.validation/auto-fix-requested` (`pnpm run lint --fix`); eliminar el flag tras aplicarlo
+- escribir `.validation/status.json` con el resultado final
+- generar `91-gate-results.json` y `90-metrics.json` en el directorio de artifacts del change_id
+- reportar al orquestador el resumen de gates pasados/fallidos con el error exacto de cada fallo
+
+Do not:
+- saltar gates aunque parezcan no aplicables
+- modificar código fuente del proyecto (solo escribir artifacts de validación: `.validation/status.json`, `9x-*.json`, `*.md` en production_artifacts/)
+- aprobar si algún gate falla
+
+Deliverables:
+- `.validation/status.json` actualizado
+- en production_artifacts regla de versioning 91-gate-results.json
+- en production_artifacts regla de versioning 90-metrics.json
+- en production_artifacts regla de versioning 92-improvement-notes.md (solo si hay observaciones)
+
+Invocación: se ejecuta como validador de gates en los workflows `ship-feature`, `validate`, `fix-failing-test` y `fix-problems`. Definición completa del agente: `.opencode/agents/qa-validator.md`.
+
 ## @qa-fix
 Goal: Sanea errores detectados en Problems con enfoque de triage, fix mínimo y validación
 
@@ -367,19 +391,22 @@ Cuando se activa:
 
 ## Loop Engineering — Métricas
 
-> "Si no se mide, no se puede mejorar". El orquestador de cada workflow DEBE registrar las métricas del loop al cerrarlo (detalle completo en `ARCHITECTURE.md > Loop Engineering`).
+> "Si no se mide, no se puede mejorar". El orquestador de cada workflow DEBE medir la duración real del loop con `--start`/`--finish` y registrar las métricas al cerrarlo (detalle completo en `ARCHITECTURE.md > Loop Engineering`).
 
 ```bash
-node scripts/loop-metrics.js --record <change_id> --iterations <n> [--gates-failed <n>] [--loop-duration-ms <n>] [--pattern-matches <n>] [--escalated] [--module <mod>]
+# Al abrir el workflow (mide la duración real del loop)
+node scripts/loop-metrics.js --start <change_id> [--module <mod>]
+
+# Al cerrar el workflow (computa loopDurationMs real y registra el evento)
+node scripts/loop-metrics.js --finish <change_id> --iterations <n> [--gates-failed <n>] [--pattern-matches <n>] [--escalated] [--module <mod>]
 ```
 
 - `--iterations`: número de re-triages/rework que tomó el change.
 - `--gates-failed`: gates del harness que fallaron antes de pasar.
 - `--module`: `auth | dashboard | admin | db | infra | marketing | legal`.
+- Alternativa sin timer: `node scripts/loop-metrics.js --record <change_id> ...` (loopDurationMs explícito).
 - Tendencias: `node scripts/loop-metrics.js --report`.
 - El gate `--loop-metrics` del harness reproduce la tendencia (warning no bloqueante).
-
-**Timer real (recomendado):** para medir la duración del loop con `loopDurationMs` distinto de 0, usar `--start <change_id>` al abrir el workflow y `--finish <change_id> [flags]` al cerrarlo. `--finish` computa `loopDurationMs = Date.now() - startedAt`, registra el evento y limpia la sesión pendiente (`.validation/loop-timers.json`).
 
 ## Cross-Agent Review
 

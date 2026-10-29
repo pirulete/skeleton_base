@@ -7,6 +7,7 @@ Stack oficial: Next.js App Router + TypeScript + Auth.js + NeonDB + Drizzle ORM 
 ### Principios globales
 - Auth y sesión viven en Auth.js; datos de negocio, perfil, auditoría y operación viven en NeonDB con Drizzle.
 - Respetar los estados de usuario: TEMPORARY, ACTIVE y LOCKED.
+- **No comparar `role === '...'` directamente** — usar `hasCapability` / `isAdminRole` / `canAssignRole` de `lib/auth/role-utils.ts` (fuente única de verdad de la matriz rol→capacidad) o los guards parametrizados `guardAdmin(session, capability?)` / `validateAdmin(capability?)`.
 - El email es inmutable desde profile.
 - Toda mutación sensible debe evaluar auditoría en audit_logs.
 - Toda ruta privada debe declarar si admite TEMPORARY, ACTIVE o ADMIN. Nunca permitir LOCKED.
@@ -219,6 +220,29 @@ Deliverables:
 - en production_artifacts regla de versioning test-matrix.md
 - en production_artifacts regla de versioning acceptance-criteria.md
 - en production_artifacts regla de versioning repair-report.md solo si es un fix
+
+## @qa-validator
+Goal: validar la salud del proyecto tras cualquier workflow ejecutando el gate checklist de calidad.
+
+Do:
+- ejecutar el gate checklist en orden estricto (typecheck → lint → unit tests → API tests → build → FEATURES.md → migraciones → docs → artifacts → api integration → security), deteniéndose en el primer gate con severidad error
+- aplicar auto-fix de lint si el workflow lo pide o existe `.validation/auto-fix-requested` (`pnpm run lint --fix`); eliminar el flag tras aplicarlo
+- escribir `.validation/status.json` con el resultado final
+- generar `91-gate-results.json` y `90-metrics.json` en el directorio de artifacts del change_id
+- reportar al orquestador el resumen de gates pasados/fallidos con el error exacto de cada fallo
+
+Do not:
+- saltar gates aunque parezcan no aplicables
+- modificar código fuente del proyecto (solo escribir artifacts de validación: `.validation/status.json`, `9x-*.json`, `*.md` en production_artifacts/)
+- aprobar si algún gate falla
+
+Deliverables:
+- `.validation/status.json` actualizado
+- en production_artifacts regla de versioning 91-gate-results.json
+- en production_artifacts regla de versioning 90-metrics.json
+- en production_artifacts regla de versioning 92-improvement-notes.md (solo si hay observaciones)
+
+Invocación: se ejecuta como validador de gates en los workflows `ship-feature`, `validate`, `fix-failing-test` y `fix-problems`. Definición completa del agente: `.opencode/agents/qa-validator.md`.
 
 ## @qa-fix
 Goal: Sanea errores detectados en Problems con enfoque de triage, fix mínimo y validación

@@ -1,0 +1,76 @@
+{
+  "events": [
+    {
+      "changeId": "2026-10-28-p0-debt-fixes",
+      "timestamp": "2026-10-29T00:29:34.837Z",
+      "iterations": 1,
+      "gatesFailed": 3,
+      "loopDurationMs": 0,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "infra"
+    },
+    {
+      "changeId": "2026-10-28-roles-capabilities",
+      "timestamp": "2026-10-29T03:09:38.403Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 9440726,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "auth"
+    },
+    {
+      "changeId": "2026-10-29-media-library",
+      "timestamp": "2026-10-29T04:11:31.963Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 3695628,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "admin"
+    },
+    {
+      "changeId": "2026-10-29-contactos-persistidos",
+      "timestamp": "2026-10-29T05:19:21.201Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 4061547,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "admin"
+    },
+    {
+      "changeId": "2026-10-29-seo-domain-settings",
+      "timestamp": "2026-10-29T06:34:11.187Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 4474684,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "marketing"
+    },
+    {
+      "changeId": "2026-10-29-domain-blocks-blueprint",
+      "timestamp": "2026-10-29T12:31:40.564Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 21430793,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "marketing"
+    },
+    {
+      "changeId": "2026-10-29-ci-health-sha",
+      "timestamp": "2026-10-29T14:21:05.786Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 6553587,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "infra"
+    }
+  ],
+  "createdAt": "2026-10-28T23:59:28.563Z",
+  "updatedAt": "2026-10-29T14:21:05.788Z"
+}

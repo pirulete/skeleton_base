@@ -148,7 +148,7 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 Mecanismo opcional (Q16 / `--domain-block <name>`) para agregar **domain blocks**: server components que leen tablas de dominio propias con caché tags, comportándose como un block más del CMS. El skeleton **no** incluye el dominio: la plantilla vive en `blueprint/templates/domain-blocks/<name>/` (ejemplo `profiles`) y `scripts/init-project.mjs` la inyecta en el clon (fresh clone o inyección-only sobre clon existente).
 
 - **Doble registro** (consecuencia de `"use client"` en `block-renderer.tsx`): el block server (`ProfileGridBlock`, async + DB) se registra en `DOMAIN_BLOCKS` de `components/marketing/section-block.tsx` (dispatcher server que parchea solo `app/(public)/page.tsx` y `app/(public)/[slug]/page.tsx`, con fallback a `BlockRenderer`); el preview client sin DB (`ProfileGridPreview`) se registra en `BLOCKS` + `section-type-forms/index.tsx` (label, form, `defaultBlockConfig`). El selector admin y la API (`z.enum` de secciones) se alimentan de `BLOCK_TYPE_REGISTRY` → ningún toque extra.
-- **`anchors.json` es la fuente única** de la inyección (18 ops replace/replaceAll + 1 append + 9 copies), consumida por el script (ejecuta) y por el drift guard `tests/unit/blueprint-domain-blocks.test.ts` (valida `find` ×`expectCount` y "replace no pre-aplicado" contra el baseline en cada gate `unit`). Si el baseline cambia una línea ancla, el test falla y template+baseline se actualizan en la misma PR.
+- **`anchors.json` es la fuente única** de la inyección (16 ops replace/replaceAll + 1 append + 9 copies), consumida por el script (ejecuta) y por el drift guard `tests/unit/blueprint-domain-blocks.test.ts` (valida `find` ×`expectCount` y "replace no pre-aplicado" contra el baseline en cada gate `unit`). Si el baseline cambia una línea ancla, el test falla y template+baseline se actualizan en la misma PR.
 - **Flujo en el clon**: copies + ops → `pnpm install` → `db:generate` (offline; graceful con instrucción manual si falla; verificación warn de `_journal.json` + SQL con `ADD VALUE 'profile_grid'` y `CREATE TABLE "domain_profiles"`) → `db:migrate` (graceful sin `DATABASE_URL`) → seed idempotente (count-guard, nunca aborta). Idempotencia: registry ya contiene el block → skip total; op ya aplicada → skip; ancla ausente → error fatal accionable (id-op + archivo).
 - **`.validation/injected`**: marker que escribe el script en el clon tras inyectar; el drift guard salta allí las aserciones de "baseline limpio" (`INJECTED` → `describe.skip`), porque en el clon el baseline ES el clon parcheado (11 keys).
 - **En el skeleton**: cero diff en `drizzle/` ni `lib/db/schema.ts` (el valor de enum y la tabla existen solo como contenido de template); `tsconfig.json` excluye `blueprint/templates` para que los snippets inertes no rompan el typecheck.
@@ -203,6 +203,21 @@ Reglas:
 `node scripts/validate-harness.js --all` ejecuta: typecheck, lint, unit tests, API tests, E2E, build, secrets, SAST, api integration, code review, audit deps, env vars.
 
 El resultado se guarda en `.validation/status.json`. Si `status = "fail"`, **no se puede iniciar ningún workflow** hasta resolver.
+
+### CI/CD y Deploy
+
+Tres workflows en `.github/workflows/`:
+
+| Workflow | Triggers | Qué hace |
+|----------|----------|----------|
+| `ci.yml` | `push`, `pull_request` | Gates harness (typecheck, lint, unit, secrets, SAST, migrations, snapshot, build) + **paso API tests** con SQL real tras Build. Secrets (`DATABASE_URL_PREVIEW`, `NEXTAUTH_SECRET_PREVIEW`) **solo a nivel de paso** — nunca llegan al Build. El paso se salta en PRs de forks (`head.repo.full_name != repository`) y con `::warning::` si faltan secrets. `NEXTAUTH_SECRET` a nivel job tiene fallback dummy (`ci-build-only-not-a-real-secret`) para que el Build de forks no falle. |
+| `post-deploy.yml` | `push: main`, `workflow_dispatch` | **Poll estricto** por identidad de deploy: espera `/api/health` con `sha == github.sha` (backoff 5s→60s, timeout 600s, **sin fallback a solo-200** — regresión del incidente 2026-10-26). Requiere environment `production` con var `NEXT_PUBLIC_BASE_URL` + deploy en Vercel; sin la var → skip con `::warning::` (run verde). Paso smoke condicional a `hashFiles('scripts/smoke.mjs')` (script aún no portado). |
+| `e2e-preview.yml` | solo `workflow_dispatch` (input `preview-url` o var `PREVIEW_URL` del environment `preview`) | Smoke E2E **no bloqueante** (`continue-on-error: true`) contra un preview deployment: suites públicas `marketing-public` + `public-sitemap`. Sin URL → skip con `::warning::`. |
+
+- **Resolución del sha en `/api/health`**: `resolveDeploySha()` (`lib/health/deploy-sha.ts`) = `VERCEL_GIT_COMMIT_SHA || VERCEL_GIT_COMMIT_ID || null` — lo inyecta Vercel; en dev local es `null` (aditivo y retrocompatible en ambos payloads, healthy y unhealthy).
+- **Seguridad de PRs**: ningún workflow usa `pull_request_target`; los forks nunca reciben secrets. `DATABASE_URL` solo a nivel de paso (convención: el Build nunca migra).
+- **Gate `--api` del harness**: `severity: warning` + sin `pipefail` (no bloquea CI) — por eso el paso de API tests de `ci.yml` invoca `npx playwright test tests/api/` directamente con exit code real.
+- Habilitar post-deploy/e2e-preview es opt-in por environment de GitHub; sin configurar, los runs quedan verdes con warning (comportamiento degradado = actual).
 
 ## Agent Team
 
