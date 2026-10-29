@@ -23,7 +23,7 @@ describe("enums del Marketing CMS", () => {
     expect(marketingStatusEnum.enumValues).toEqual(["draft", "published"]);
   });
 
-  it("marketing_block_type tiene los 10 block types", () => {
+  it("marketing_block_type tiene todos los block types", () => {
     expect(marketingBlockTypeEnum.enumValues).toEqual([
       "hero",
       "features_grid",

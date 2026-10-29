@@ -8,7 +8,6 @@ describe("GoogleTagManager", () => {
   it("gtmId null → no renderiza nada (0 requests a googletagmanager)", () => {
     const html = renderToStaticMarkup(<GoogleTagManager gtmId={null} />);
     expect(html).toBe("");
-    expect(html).not.toContain("googletagmanager.com");
   });
 
   it("con gtmId → script async + noscript iframe", () => {

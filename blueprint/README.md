@@ -87,7 +87,7 @@ Nada. Son opcionales y refinables en Fase 1. El script genera el clon con el pat
 
 ### Puedo agregar un domain block despues de clonar?
 
-Si. `node scripts/init-project.mjs --name <proyecto> --domain-block profiles --target <clon>` inyecta el módulo completo (tabla, block server, form, seed, tests) sobre un clon existente, regenera la migración con `db:generate` y es idempotente (segunda ejecución → "ya inyectado, omitiendo"). Sin `--domain-block`, Q16 `null` no inyecta nada. Ver `blueprint/templates/domain-blocks/profiles/README.md` para renombrar el ejemplo a tu dominio.
+Si. `node scripts/init-project.mjs --name <proyecto> --domain-block profiles --target <clon>` parchea el clon existente (tabla, block server, form, seed, tests) sin tocar `pnpm install` ni migraciones — regenerá la migración con `pnpm run db:generate` + `pnpm run db:migrate` (checklist de `blueprint/templates/domain-blocks/profiles/README.md`) — y es idempotente (segunda ejecución → "ya inyectado, omitiendo"). Sin `--domain-block`, Q16 `null` no inyecta nada. Ver `blueprint/templates/domain-blocks/profiles/README.md` para renombrar el ejemplo a tu dominio.
 
 ### Puedo usar el blueprint sin el script?
 

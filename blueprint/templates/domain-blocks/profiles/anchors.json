@@ -103,25 +103,11 @@
       "replace": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'profile_grid'],"
     },
     {
-      "id": "test-enum-title",
-      "file": "tests/unit/marketing/schema.test.ts",
-      "type": "replace",
-      "find": "it(\"marketing_block_type tiene los 10 block types\", () => {",
-      "replace": "it(\"marketing_block_type tiene todos los block types inyectados + base\", () => {"
-    },
-    {
       "id": "test-enum-array",
       "file": "tests/unit/marketing/schema.test.ts",
       "type": "replace",
       "find": "      \"blog_list\",\n    ]);",
       "replace": "      \"blog_list\",\n      \"profile_grid\",\n    ]);"
-    },
-    {
-      "id": "test-registry-title",
-      "file": "tests/unit/marketing/schemas.test.ts",
-      "type": "replace",
-      "find": "it(\"tiene exactamente los 10 block types\", () => {",
-      "replace": "it(\"tiene todos los block types inyectados + base\", () => {"
     },
     {
       "id": "test-registry-array",

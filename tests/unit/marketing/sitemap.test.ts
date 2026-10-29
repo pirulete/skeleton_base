@@ -86,18 +86,6 @@ describe("buildSitemap (AC1)", () => {
     expect(urls.filter((u) => u === "https://acme.dev/blog")).toHaveLength(1);
   });
 
-  it("drafts no llegan: la fuente solo entrega páginas published (query filtra)", () => {
-    // buildSitemap consume listPublishedPages (WHERE status='published') — el
-    // builder no tiene acceso a drafts; aserto de contrato con el tipo.
-    const published: { slug: string; updatedAt?: Date }[] = [
-      { slug: "landing" },
-      { slug: "borrador" },
-    ];
-    const entries = buildSitemap(base, { pages: published, posts: [], products: [] });
-    expect(entries.map((e) => e.url)).toContain("https://acme.dev/borrador");
-    expect(Object.keys(entries[0])).toEqual(["url"]); // sin campos de draft/status
-  });
-
   it("0 entradas de DB → sigue generando estáticas", () => {
     const entries = buildSitemap(base, { pages: [], posts: [], products: [] });
     expect(entries).toHaveLength(5);

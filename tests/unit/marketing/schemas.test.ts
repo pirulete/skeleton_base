@@ -1,6 +1,6 @@
 /**
  * Tests de los schemas Zod del Marketing CMS:
- * 10 block types válidos/inválidos + entidades + anti-XSS.
+ * block types válidos/inválidos + entidades + anti-XSS.
  */
 import {
   BLOCK_TYPE_REGISTRY,
@@ -28,7 +28,7 @@ import {
 import { isReservedSlug } from "@/lib/marketing/reserved-slugs";
 
 describe("registry de block types", () => {
-  it("tiene exactamente los 10 block types", () => {
+  it("tiene todos los block types registrados", () => {
     expect(Object.keys(BLOCK_TYPE_REGISTRY)).toEqual([
       "hero",
       "features_grid",

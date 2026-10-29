@@ -43,12 +43,12 @@ describe("domain blocks template — artefactos", () => {
     expect(fs.existsSync(path.join(TEMPLATE_DIR, rel))).toBe(true);
   });
 
-  it("anchors.json declara 18 ops replace/replaceAll + 1 append y 9 copies", () => {
+  it("anchors.json declara 16 ops replace/replaceAll + 1 append y 9 copies", () => {
     const replaceOps = anchors.ops.filter(
       (op: { type: string }) => op.type === "replace" || op.type === "replaceAll"
     );
     const appendOps = anchors.ops.filter((op: { type: string }) => op.type === "append");
-    expect(replaceOps).toHaveLength(18);
+    expect(replaceOps).toHaveLength(16);
     expect(appendOps).toHaveLength(1);
     expect(anchors.copies).toHaveLength(9);
   });
