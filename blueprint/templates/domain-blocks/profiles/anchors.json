@@ -1,0 +1,145 @@
+{
+  "block": "profiles",
+  "seed": "scripts/seed-domain-profiles.ts",
+  "ops": [
+    {
+      "id": "schema-enum",
+      "file": "lib/db/schema.ts",
+      "type": "replace",
+      "find": "  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'\n]);",
+      "replace": "  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list',\n  'profile_grid'\n]);"
+    },
+    { "id": "schema-table", "file": "lib/db/schema.ts", "type": "append", "snippet": "schema-snippet.ts" },
+    {
+      "id": "registry-schema",
+      "file": "lib/marketing/schemas/blocks.ts",
+      "type": "replace",
+      "find": "export const BLOCK_TYPE_REGISTRY = {",
+      "replace": "@@SNIPPET:registry-snippet.ts@@\n\nexport const BLOCK_TYPE_REGISTRY = {"
+    },
+    {
+      "id": "registry-entry",
+      "file": "lib/marketing/schemas/blocks.ts",
+      "type": "replace",
+      "find": "  blog_list: blogListSchema,\n} as const;",
+      "replace": "  blog_list: blogListSchema,\n  profile_grid: profileGridSchema,\n} as const;"
+    },
+    {
+      "id": "renderer-import",
+      "file": "components/marketing/block-renderer.tsx",
+      "type": "replace",
+      "find": "import { BlogListBlock } from \"./blocks/blog-list\"",
+      "replace": "import { BlogListBlock } from \"./blocks/blog-list\"\nimport { ProfileGridPreview } from \"./blocks/profile-grid-preview\""
+    },
+    {
+      "id": "renderer-entry",
+      "file": "components/marketing/block-renderer.tsx",
+      "type": "replace",
+      "find": "  blog_list: BlogListBlock,\n}",
+      "replace": "  blog_list: BlogListBlock,\n  profile_grid: ProfileGridPreview,\n}"
+    },
+    {
+      "id": "form-import",
+      "file": "components/admin/marketing/section-type-forms/index.tsx",
+      "type": "replace",
+      "find": "import { BlogListForm } from \"./blog-list-form\";",
+      "replace": "import { BlogListForm } from \"./blog-list-form\";\nimport { ProfileGridForm } from \"./profile-grid-form\";"
+    },
+    {
+      "id": "form-label",
+      "file": "components/admin/marketing/section-type-forms/index.tsx",
+      "type": "replace",
+      "find": "  blog_list: \"Blog List\",\n};",
+      "replace": "  blog_list: \"Blog List\",\n  profile_grid: \"Profile Grid\",\n};"
+    },
+    {
+      "id": "form-map",
+      "file": "components/admin/marketing/section-type-forms/index.tsx",
+      "type": "replace",
+      "find": "  blog_list: BlogListForm,\n};",
+      "replace": "  blog_list: BlogListForm,\n  profile_grid: ProfileGridForm,\n};"
+    },
+    {
+      "id": "form-default-config",
+      "file": "components/admin/marketing/section-type-forms/index.tsx",
+      "type": "replace",
+      "find": "    case \"blog_list\":\n      return { title: \"\", subtitle: \"\", limit: 3, columns: 3 };\n  }",
+      "replace": "    case \"blog_list\":\n      return { title: \"\", subtitle: \"\", limit: 3, columns: 3 };\n    case \"profile_grid\":\n      return { title: \"\", limit: 6, columns: 3 };\n  }"
+    },
+    {
+      "id": "home-import",
+      "file": "app/(public)/page.tsx",
+      "type": "replace",
+      "find": "import { BlockRenderer } from \"@/components/marketing/block-renderer\"",
+      "replace": "import { SectionBlock } from \"@/components/marketing/section-block\""
+    },
+    {
+      "id": "home-jsx",
+      "file": "app/(public)/page.tsx",
+      "type": "replace",
+      "find": "<BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />",
+      "replace": "<SectionBlock key={section.id} blockType={section.blockType} config={section.config} />"
+    },
+    {
+      "id": "slug-import",
+      "file": "app/(public)/[slug]/page.tsx",
+      "type": "replace",
+      "find": "import { BlockRenderer } from \"@/components/marketing/block-renderer\"",
+      "replace": "import { SectionBlock } from \"@/components/marketing/section-block\""
+    },
+    {
+      "id": "slug-jsx",
+      "file": "app/(public)/[slug]/page.tsx",
+      "type": "replace",
+      "find": "<BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />",
+      "replace": "<SectionBlock key={section.id} blockType={section.blockType} config={section.config} />"
+    },
+    {
+      "id": "api-docs-enum",
+      "file": "lib/api-docs/schemas/marketing.ts",
+      "type": "replaceAll",
+      "expectCount": 3,
+      "find": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'],",
+      "replace": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'profile_grid'],"
+    },
+    {
+      "id": "test-enum-title",
+      "file": "tests/unit/marketing/schema.test.ts",
+      "type": "replace",
+      "find": "it(\"marketing_block_type tiene los 10 block types\", () => {",
+      "replace": "it(\"marketing_block_type tiene todos los block types inyectados + base\", () => {"
+    },
+    {
+      "id": "test-enum-array",
+      "file": "tests/unit/marketing/schema.test.ts",
+      "type": "replace",
+      "find": "      \"blog_list\",\n    ]);",
+      "replace": "      \"blog_list\",\n      \"profile_grid\",\n    ]);"
+    },
+    {
+      "id": "test-registry-title",
+      "file": "tests/unit/marketing/schemas.test.ts",
+      "type": "replace",
+      "find": "it(\"tiene exactamente los 10 block types\", () => {",
+      "replace": "it(\"tiene todos los block types inyectados + base\", () => {"
+    },
+    {
+      "id": "test-registry-array",
+      "file": "tests/unit/marketing/schemas.test.ts",
+      "type": "replace",
+      "find": "      \"blog_list\",\n    ]);",
+      "replace": "      \"blog_list\",\n      \"profile_grid\",\n    ]);"
+    }
+  ],
+  "copies": [
+    { "from": "block-component.tsx", "to": "components/marketing/blocks/profile-grid.tsx" },
+    { "from": "renderer-snippet.tsx", "to": "components/marketing/blocks/profile-grid-preview.tsx" },
+    { "from": "section-block.tsx", "to": "components/marketing/section-block.tsx" },
+    { "from": "query.ts", "to": "lib/marketing/domain-cache.ts" },
+    { "from": "form.tsx", "to": "components/admin/marketing/section-type-forms/profile-grid-form.tsx" },
+    { "from": "seed.ts", "to": "scripts/seed-domain-profiles.ts" },
+    { "from": "tests/unit/domain-blocks-profiles.test.ts", "to": "tests/unit/domain-blocks-profiles.test.ts" },
+    { "from": "tests/api/profile-grid-happy.spec.ts", "to": "tests/api/admin/marketing/profile-grid-happy.spec.ts" },
+    { "from": "tests/e2e/profile-grid-block.spec.ts", "to": "tests/e2e/profile-grid-block.spec.ts" }
+  ]
+}

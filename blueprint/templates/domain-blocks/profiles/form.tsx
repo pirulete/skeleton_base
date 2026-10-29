@@ -1,0 +1,14 @@
+"use client";
+
+import type { BlockFormProps } from "./types";
+import { Field } from "./fields";
+
+export function ProfileGridForm({ config, onChange }: BlockFormProps) {
+  return (
+    <div className="space-y-4">
+      <Field spec={{ key: "title", label: "Título", type: "text" }} value={config.title} onChange={(v) => onChange({ ...config, title: v })} />
+      <Field spec={{ key: "limit", label: "Límite", type: "number" }} value={config.limit} onChange={(v) => onChange({ ...config, limit: v })} />
+      <Field spec={{ key: "columns", label: "Columnas", type: "number" }} value={config.columns} onChange={(v) => onChange({ ...config, columns: v })} />
+    </div>
+  );
+}
