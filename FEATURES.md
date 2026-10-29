@@ -1,5 +1,144 @@
 # FEATURES — Registro de Cambios
 
+## ✨ SEO técnico (sitemap/robots) + domain settings (Fase E) — 2026-10-29
+
+> status: released
+> release: v0.2
+> date: 2026-10-29
+> change_id: 2026-10-29-seo-domain-settings
+> module: marketing
+> tags: [seo, settings, ui, api]
+
+### Problema
+
+El skeleton no expone `/sitemap.xml` ni `/robots.txt` (buscadores no reciben mapa del sitio ni directivas de rastreo: el CMS queda huérfano de indexación) y no existe capa de domain settings: `NEXT_PUBLIC_GTM_ID` estaba declarada en `.env.example` pero con 0 usos — no se inyectaba ningún tag de analítica, y no había dónde persistir `contact_email` ni `maintenance_mode`.
+
+### Solución Implementada
+
+- **Sitemap híbrido (AC1)**: `app/sitemap.ts` con builder puro exportado en `lib/marketing/sitemap-builder.ts` (`buildSitemap(baseUrl, {pages, posts, products})`) — estáticas (`/`, `/blog`, `/shop`, `/login`, `/register`) + `/${slug}` de páginas publicadas + `/blog/${slug}` + `/shop/${slug}`; excluye drafts (query solo `published`) y slugs reservados (filtro defensivo `isReservedSlug`); URLs absolutas vía `NEXT_PUBLIC_BASE_URL` (fallback `http://localhost:3000`). **Nunca lanza**: try/catch → degrada a solo estáticas sin DB (R1, verificado en dev sin `DATABASE_URL`).
+- **Fuentes (O2)**: `listPublishedPages()` nueva en `lib/db/queries/marketing/pages.ts` + `getCachedPublishedPages()` (tag nuevo `pages:all`, revalidada por `invalidateForEntity("page")`); posts vía `getCachedPosts(500)` (**límite explícito** — el default es 20) y products vía `getCachedProducts()` existentes. **Sin migración**.
+- **Robots (AC2)**: `app/robots.ts` → `buildRobots()` con `rules: { userAgent: "*", allow: "/", disallow: ["/admin","/api","/dashboard","/settings"] }` + `sitemap: {BASE_URL}/sitemap.xml` (shape Next 16 `MetadataRoute.Robots`).
+- **Domain settings (AC3)**: `lib/marketing/domain-settings.ts` — resolvers puros `setting (DB) → env → literal` que **nunca lanzan**: `resolveContactEmail` (fallback `DEFAULT_CONTACT_EMAIL`), `resolveGtmId` (env `NEXT_PUBLIC_GTM_ID` → `null`), `resolveMaintenanceMode` (`=== true`), y `getPublicDomainSettings()` con try/catch → DB caída = defaults. **`""`/whitespace = unset** (O1: el form admin envía strings vacíos).
+- **Schema (O1)**: `settingsSchema` + `contact_email` (`z.union([z.literal(""), email max 200])`), `gtm_id` (trim ≤100), `maintenance_mode` (boolean) → el PATCH existente de `/api/admin/marketing/settings` los persiste/audita/revalida **sin tocar el route** (el filtro sigue siendo `settingsSchema.partial()`); `GET /api/public/settings/navigation` intacto.
+- **UI pública**: `components/analytics/google-tag-manager.tsx` (server component, snippet estándar async + `<noscript>` iframe; `gtmId == null` → `return null` = **0 tags**, AC4) renderizado en `app/(public)/layout.tsx`; `contact_email` como `mailto:` aditivo en `components/layout/footer.tsx` (prop opcional).
+- **UI admin**: sección "Dominio y analítica" en `components/admin/marketing/settings-form.tsx` (inputs `contact_email`/`gtm_id` + `Switch` `maintenance_mode` con helper text *"se activará en una versión posterior (v0.3)"* — D1). Estado del form en snake_case = keys de DB → `save()` sin cambios.
+- **API docs**: `SettingsInput` en `lib/api-docs/schemas/marketing.ts` +3 propiedades; `spec.ts` y paths intactos (sin endpoints nuevos).
+- **Env**: sin cambios — `NEXT_PUBLIC_GTM_ID` y `NEXT_PUBLIC_BASE_URL` ya estaban en `.env.example`.
+
+### Archivos Modificados
+
+- `lib/marketing/sitemap-builder.ts`, `app/sitemap.ts`, `app/robots.ts`, `lib/marketing/domain-settings.ts`, `components/analytics/google-tag-manager.tsx` (nuevos)
+- `lib/db/queries/marketing/pages.ts`, `lib/marketing/cache.ts`, `lib/marketing/schemas/entities.ts` (editados)
+- `app/(public)/layout.tsx`, `components/layout/footer.tsx`, `components/admin/marketing/settings-form.tsx` (editados)
+- `lib/api-docs/schemas/marketing.ts`, `FEATURES.md`, `ARCHITECTURE.md` (docs)
+
+### Tests
+
+- `tests/unit/marketing/domain-settings.test.ts` — resolvers (setting gana sobre env, `""` → fallback/unset, env vacía → null) + `getPublicDomainSettings` con `getCachedSettings` rechazando → defaults sin throw (AC3).
+- `tests/unit/marketing/sitemap.test.ts` — builder puro (estáticas + dinámicas, slugs reservados excluidos, URLs absolutas con base custom, 0 DB → estáticas) + wrapper `app/sitemap.ts` mockeando caché (**`getCachedPosts(500)`** O2, degradación R1) + `buildRobots` (AC1/AC2).
+- `tests/unit/marketing/google-tag-manager.test.tsx` — `gtmId=null` → markup vacío (0 tags); con ID → script + iframe (AC4).
+- `tests/unit/marketing/schemas.test.ts` (+1 caso) — `settingsSchema` acepta `contact_email: ""` (regresión O1), rechaza email malformado/gtm_id >100/tipo incorrecto y `.partial()` filtra keys desconocidas (R3).
+- `tests/unit/marketing/cache.test.ts` (+2 casos) — `getCachedPublishedPages` key/tag `pages:all`; `invalidateForEntity("page")` incluye `pages:all`.
+- `tests/api/marketing/domain-settings.spec.ts` — 401 sin sesión, 400 email inválido, 200 con `contact_email: ""` (O1) y happy-path SQL real: PATCH 3 keys → 200 + filas en `marketing_settings` + `audit_logs` UPDATE por key; skips ambientales documentados (`DATABASE_URL`, servidor).
+- `tests/e2e/public-sitemap.spec.ts` — `/sitemap.xml` 200 + `<urlset>` + URLs absolutas, `/robots.txt` 200 + `Disallow: /admin` + `Sitemap:`, Home sin `googletagmanager.com` (AC4); probe `/robots.txt` (ejecutable **sin DB** por degradación estática) + skips documentados (servidor caído, home sin DB, gtm_id configurado en el entorno).
+
+## ✨ Contactos persistidos + bandeja admin (Fase D) — 2026-10-29
+
+> status: released
+> release: v0.2
+> date: 2026-10-29
+> change_id: 2026-10-29-contactos-persistidos
+> module: admin
+> tags: [contacts, db, ui, api, audit]
+
+### Problema
+
+El formulario público de contacto validaba y respondía `{ok:true}` pero no guardaba nada: los mensajes se perdían, sin historial, sin triage ni visibilidad en el back-office. No había forma de saber quién contactó ni qué se respondió.
+
+### Solución Implementada
+
+- **DB**: tabla `contact_messages` (8 columnas, enum `contact_status` new/contacted/closed, índice `status+createdAt`, sin FK a users — visitantes anónimos) + queries puras en `lib/db/queries/contacts.ts` (Commit 1 @db-engineer). Migración `drizzle/0006_*.sql` generada con `db:generate` — **pendiente de apply** (sin DATABASE_URL, convención Fase B/C).
+- **Persistencia pública (C2)**: `POST /api/public/contact` INSERTa tras validar Zod + audit CREATE con **actor nulo** (entity `contact_message`, sin auditar `message` por PII). Rate limit, headers `no-store` y respuesta `{ok:true}` 200 **sin cambios** (retrocompat D2). INSERT falla → 500 genérico documentado; audit falla → log + 200 igual (best-effort).
+- **Validations (C2)**: `lib/validations/contacts.ts` — `contactTriageSchema` (≥1 campo vía superRefine D5, status enum, notes ≤2000 nullable) + `contactListQuerySchema` (limit 1..100 def 50, offset, status).
+- **Endpoints admin (C3)**: `GET /api/admin/contacts` (200 `{contacts,total}` / 400 Zod) y `PATCH /api/admin/contacts/[id]` (200 / 400 ≥1 campo / 404) — guard `guardAdmin(session, 'contacts.view')` (401 sin sesión, 403 USER y 403 EDITOR) + audit UPDATE (entity `contact_message`, `contact_status_changed`, valores viejos/nuevos). **Sin DELETE** (historial por diseño D8).
+- **UI (C4)**: `app/admin/contacts/page.tsx` (`validateAdmin('contacts.view')`, fetch inicial con try/catch → **banner degradado "Migración pendiente" si la tabla no existe** — patrón nuevo aceptado en O4) + `components/admin/contacts/` (`contacts-table.tsx` con filtro por status vía query param, paginación offset y estados loading/empty/error; `contact-detail-dialog.tsx` mensaje completo + select status + textarea notes → PATCH con toast Sonner; `contact-status-badge.tsx` con CSS variables). Texto plano React, sin `dangerouslySetInnerHTML` (D6).
+- **Nav**: link "Contacts" (icono Mail) en `app/admin/layout.tsx` junto a Marketing/Media (sin lógica de roles en el layout; la capability la enforcea la página).
+- **API docs (C2/C5)**: `lib/api-docs/paths/admin-contacts.ts` + `lib/api-docs/schemas/contacts.ts` (compose en `spec.ts`) y actualización del POST público en `lib/api-docs/paths/public-marketing.ts` (persistencia + respuesta 500, O2).
+
+### Archivos Modificados
+
+- `lib/db/schema.ts`, `drizzle/0006_*.sql`, `drizzle/meta/_journal.json` (Commit 1 @db-engineer)
+- `lib/db/queries/contacts.ts` (nuevo, Commit 1)
+- `lib/validations/contacts.ts`, `app/api/public/contact/route.ts`, `lib/api-docs/paths/public-marketing.ts` (C2)
+- `app/api/admin/contacts/route.ts`, `app/api/admin/contacts/[id]/route.ts` (nuevos, C3)
+- `lib/api-docs/paths/admin-contacts.ts`, `lib/api-docs/schemas/contacts.ts` (nuevos), `lib/api-docs/spec.ts` (C3/C5)
+- `app/admin/contacts/page.tsx`, `components/admin/contacts/contacts-table.tsx`, `components/admin/contacts/contact-detail-dialog.tsx`, `components/admin/contacts/contact-status-badge.tsx` (nuevos, C4)
+- `app/admin/layout.tsx`, `FEATURES.md`, `ARCHITECTURE.md` (C4/C5)
+
+### Tests
+
+- `tests/unit/contacts-validations.test.ts` — triage (≥1 campo, enum, notes max/null) + listQuery (defaults, clamp).
+- `tests/unit/db/contacts-queries.test.ts` — queries (Commit 1).
+- `tests/api/admin/contacts/guard.spec.ts` — 401 sin sesión + 403 USER y 403 EDITOR (diferencial `contacts.view` vs `admin.access`).
+- `tests/api/admin/contacts/contacts-happy.spec.ts` — POST público → fila SQL real → GET admin → PATCH → audit_logs UPDATE con actor → 400 body vacío → 404; skips ambientales documentados (`DATABASE_URL`, servidor, migración 0006).
+- `tests/api/public/marketing-happy.spec.ts` — probe-skip O1: si el POST responde 500 se verifica `contact_messages` en `information_schema` y se skipea con razón explícita (sin fallar en rojo pre-migración).
+- `tests/e2e/admin-contacts.spec.ts` — redirect sin sesión, happy-path ADMIN (heading, fila, detalle, triage a "Cerrado" con toast + badge) y redirect USER; skips ambientales documentados.
+
+### Pendientes de DB
+
+- `pnpm run db:migrate` para aplicar `drizzle/0006_*.sql` + verificar columnas de `contact_messages` en `information_schema.columns` (regla AGENTS.md); recién entonces el POST público persiste de verdad y los happy-path/E2E corren sin skip.
+
+## ✨ Media Library (Fase C) — 2026-10-29
+
+> status: released
+> release: v0.2
+> date: 2026-10-29
+> change_id: 2026-10-29-media-library
+> module: admin
+> tags: [media, blob, ui, db, api]
+
+### Problema
+
+El back-office no tiene forma de gestionar imágenes: no existe biblioteca de media para subir, listar, buscar y borrar assets usados por el CMS y el equipo. Cada feature que necesite imágenes dependería de URLs externas sin control, sin auditoría ni guards.
+
+### Solución Implementada
+
+- **DB**: tabla `uploaded_files` (10 columnas, FK `uploaded_by` → users `set null`, índices `uploaded_by_idx` + `created_at_idx`) + queries puras en `lib/db/queries/files.ts`. Migración `drizzle/0005_regular_betty_ross.sql` generada con `db:generate` — **pendiente de apply** (sin DATABASE_URL, convención Fase B).
+- **Storage**: `lib/blob/client.ts` — cliente Vercel Blob REST v12 sin SDK: `blobPut` (pathname 100% server-side `media/{YYYY}/{MM}/{uuid}-{slug}`, `x-add-random-suffix`, retry 2 intentos solo en errores retryables), `blobDelete` (idempotente por URL), `isBlobConfigured()`, override dev `BLOB_API_URL`.
+- **Validación**: `lib/validations/media.ts` — `mediaUploadSchema` (filename ≤255, `sizeBytes` ≤ `MAX_MEDIA_BYTES=4_194_304`, allowlist jpeg/png/webp/avif/gif **sin SVG** por XSS), `mediaListQuerySchema` (limit 1..100 default 50, offset ≥0, search ≤100).
+- **Endpoints**: `app/api/admin/media/route.ts` (GET 200 `{files,total}` / 400 Zod; POST 201 con validación **antes** del blob, 400 MIME, 413 >4 MB, 502 si blob falla sin INSERT, 503 sin token, 500 con rollback blob↔DB) y `app/api/admin/media/[id]/route.ts` (DELETE 200 blob→fila, 404, 502 con fila intacta) — guard `guardAdmin(session, "media.manage")` + auditoría con los helpers genéricos `auditCreate`/`auditDelete` (entity `uploaded_file`, O5).
+- **UI**: `app/admin/media/page.tsx` (`validateAdmin("media.manage")` → EDITOR redirige `/dashboard`, fetch inicial SQL real) + `components/admin/media/media-grid.tsx` (grid, búsqueda con debounce, paginación offset, delete con AlertDialog, copy-URL, estados loading/empty/error) + `components/admin/media/upload-dialog.tsx` (validación client + server, feedback Sonner). Estado degradado: sin `BLOB_READ_WRITE_TOKEN` → banner "Storage no configurado" + upload deshabilitado, GET sigue operativo (§7).
+- **Nav**: `app/admin/layout.tsx` con links Marketing + Media en el header back-office (O3; la capability la enforcea cada página server-side, sin auth duplicada en visual).
+- **API docs**: `lib/api-docs/paths/admin-media.ts` + `lib/api-docs/schemas/media.ts` + compose aditivo en `lib/api-docs/spec.ts`.
+
+### Archivos Modificados
+
+- `lib/db/schema.ts`, `drizzle/0005_regular_betty_ross.sql`, `drizzle/meta/_journal.json` (Commit 1 @db-engineer)
+- `lib/db/queries/files.ts`, `lib/blob/client.ts`, `lib/validations/media.ts` (nuevos)
+- `app/api/admin/media/route.ts`, `app/api/admin/media/[id]/route.ts` (nuevos)
+- `lib/api-docs/paths/admin-media.ts`, `lib/api-docs/schemas/media.ts` (nuevos), `lib/api-docs/spec.ts`
+- `app/admin/media/page.tsx`, `components/admin/media/media-grid.tsx`, `components/admin/media/upload-dialog.tsx` (nuevos)
+- `app/admin/layout.tsx`, `.env.example`, `FEATURES.md`, `ARCHITECTURE.md`
+
+### Tests
+
+- `tests/unit/media-validations.test.ts` — allowlist (SVG rechazado), boundary 4 MB, filename, search ≤100.
+- `tests/unit/blob-client.test.ts` — `isBlobConfigured`, `blobPut` (URL + headers v12 + suffix), retry 5xx/no-retry 4xx, `BLOB_API_URL` override, `blobDelete`.
+- `tests/unit/media-endpoints.test.ts` — códigos exactos (201/200/400/413/502/503/401/404) y rollback blob↔DB con mocks.
+- `tests/unit/db/files-queries.test.ts` — queries (Commit 1).
+- `tests/api/admin/media/guard.spec.ts` — 401 sin sesión + 403 USER y EDITOR (diferencial `media.manage`).
+- `tests/api/admin/media/media-happy.spec.ts` — GET 200 + paginación, POST 201 + SELECT fila SQL real, DELETE 200 + fila borrada; skips ambientales documentados (`DATABASE_URL`, servidor, migración 0005, `BLOB_READ_WRITE_TOKEN`).
+- `tests/e2e/admin-media.spec.ts` — redirect sin sesión + happy-path ADMIN (heading/grid/upload dialog) con skips ambientales documentados.
+
+### Variables de Entorno
+
+- `BLOB_READ_WRITE_TOKEN` — token Vercel Blob (vacío → estado degradado: POST 503, UI con aviso).
+- `BLOB_API_URL` — override dev del endpoint Blob REST (opcional).
+
+### Pendientes de DB
+
+- `pnpm run db:migrate` para aplicar `drizzle/0005_regular_betty_ross.sql` + verificar columnas de `uploaded_files` en `information_schema.columns` (regla AGENTS.md); recién entonces habilitar el happy-path completo y el E2E con sesión ADMIN.
+
 ## ✨ Project Blueprint: questionnaire + scaffolding para nuevos proyectos (2026-09-16)
 
 > status: proposed
@@ -28,7 +167,7 @@ Cada proyecto nuevo requiere ~2 horas de setup manual (copiar, renombrar, config
 
 ### Tests
 
-- `tests/unit/init-project.test.ts` — smoke test del script (dry-run con answers.json mínimo).
+- `tests/unit/blueprint/init-project.test.ts` — smoke test del script (dry-run con answers.json mínimo).
 
 ### Variables de Entorno
 
@@ -472,9 +611,91 @@ El skeleton no tenía endpoints para push subscriptions (Web Push/VAPID), inbox 
 ### Tests
 
 - `tests/api/user/notifications.spec.ts` — 401 sin sesión (5 endpoints) + happy-path SQL real (lista, unread-count, mark-read, soft-delete, preferencias) con skip graceful sin DB.
-- `tests/api/admin/notifications/settings.spec.ts` — 401/403 + PUT happy-path con auditoría (skip graceful sin DB).
+- `tests/api/admin/notifications/settings-guard.spec.ts` + `settings-happy.spec.ts` (antes `settings.spec.ts`; 401/403 + PUT happy-path con auditoría, skip graceful sin DB).
 - Suite unit 231 tests passing; `npx tsc --noEmit` 0 errores; ESLint 0 errores.
 
 ### Variables de Entorno
 
 - `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (ya documentadas en `.env.example`; `vapid-key` devuelve 503 si faltan)
+
+## ✨ P0 harness debt fixes: loop-metrics, api-integration, Sentry client (2026-10-28)
+
+> status: released
+> release: v0.2
+> date: 2026-10-28
+> change_id: 2026-10-28-p0-debt-fixes
+> module: infra
+> tags: [harness, scripts, debt]
+
+### Problema
+
+Cinco deudas P0 en el harness de validación: (1) el gate `--loop-metrics` no tenía CLI que produjera `.validation/loop-metrics.json` (CI ya lo subía con `if-no-files-found: ignore`); (2) `check-api-integration.js` escaneaba dirs fijos heredados de StreetMove (`tests/api/student` inexistente) con regex guard errónea (`toBe(4` contaba 400/404/429 como guards); (3) `sentry.client.config.ts` ausente — los errores de browser nunca se enviaban pese a tener el SDK y el webpack plugin instalados; (4) `tests/api/e2e/` directorio huérfano vacío y `@qa-validator` sin documentar en los AGENTS; (5) divergencia de docs en el CLI de Loop Engineering.
+
+### Solución Implementada
+
+- **`scripts/loop-metrics.js`** (nuevo): CLI `--start/--finish/--record/--report/--reset/--help` con persistencia en `.validation/loop-metrics.json` (schema super-set del consumido por el gate) y timers en `.validation/loop-timers.json`; env overrides `LOOP_METRICS_FILE`/`LOOP_TIMERS_FILE`; fix de mkdir `path.dirname(METRICS_FILE)` para que los overrides funcionen.
+- **`lib/modules/harness/validate.js`**: fix de 1 línea — la rama pass de `checkLoopMetrics` ya no empuja `loop_metrics` a `warning_gates` (antes quedaba warning permanente incluso al pasar).
+- **`lib/modules/harness/api-integration.js`** (nuevo) + **`scripts/check-api-integration.js`** (rewrite): descubrimiento recursivo de `*.spec.ts` bajo `API_TESTS_ROOT` (default `tests/api`), regex guard corregida a `401/403`, exención por convención de basenames `/guard/i`, umbral estricto `> 0.8`.
+- **O1**: el spec mixto de admin notification settings partido en `settings-guard.spec.ts` + `settings-happy.spec.ts` (convención guard/happy pairing; 0 lógica nueva).
+- **Sentry**: nuevo `sentry.client.config.ts` (mirror del server, auto-inyectado por webpack v9, sin doble init) + runtime guard `NEXT_RUNTIME === "nodejs"` en `instrumentation.ts`.
+- **Docs/limpieza**: borrado `tests/api/e2e/` (vacío); nueva sección `@qa-validator` en `AGENTS.md` y `.agents/agents.md` (sync byte a byte); sección Loop Engineering unificada al CLI completo en ambos docs.
+
+### Archivos Modificados
+
+- `scripts/loop-metrics.js` (nuevo), `scripts/check-api-integration.js` (rewrite CJS wrapper)
+- `lib/modules/harness/api-integration.js` (nuevo), `lib/modules/harness/validate.js` (1 línea)
+- `sentry.client.config.ts` (nuevo), `instrumentation.ts` (runtime guard)
+- `tests/api/admin/notifications/settings-guard.spec.ts` y `settings-happy.spec.ts` (split; `settings.spec.ts` eliminado), `tests/api/e2e/` (borrado)
+- `AGENTS.md`, `.agents/agents.md` (@qa-validator + Loop Engineering unificado)
+- `.env.example` (`# SENTRY_AUTH_TOKEN=` comentada)
+
+### Tests
+
+- `tests/unit/loop-metrics.test.ts` — 22 tests (parseArgs, recordEvent, timers, buildReport, JSON corrupto, exit codes CLI, schema compatible con el gate).
+- `tests/unit/check-api-integration.test.ts` — 13 tests (descubrimiento recursivo, regex 401/403 sin 400/404/429, umbral estricto, exención `/guard/i`, CLI exit codes).
+- Suite unit completa pasando; `npx tsc --noEmit` 0 errores; ESLint 0 errores; `node scripts/check-api-integration.js` exit 0 con el árbol real.
+
+### Variables de Entorno
+
+Ninguna nueva requerida. Única adición documental: `# SENTRY_AUTH_TOKEN=` (comentada; ya era consumida por `next.config.mjs`).
+
+## ✨ Fase B — Roles extendidos y matriz de capacidades (2026-10-28)
+
+> status: released
+> release: v0.2
+> date: 2026-10-28
+> change_id: 2026-10-28-roles-capabilities
+> module: auth
+> tags: [auth, roles, migration, api]
+
+### Problema
+
+El rol `EDITOR` no existía: el enum `user_role` tenía solo `USER|ADMIN|SUPER_ADMIN` y la autorización se basaba en `isAdminRole()` con acceso binario al back-office. No había forma de dar acceso al panel/contenido de marketing sin conceder también settings, notificaciones y otras capacidades de administración. La matriz rol→capacidad no existía como fuente única de verdad.
+
+### Solución Implementada
+
+- **DB (C1)**: enum `user_role` extendido a 4 valores (`USER|ADMIN|SUPER_ADMIN|EDITOR`) + `lib/db/queries/users.ts` (`countSuperAdmins`); migración `drizzle/0004_omniscient_sunfire.sql` generada con `db:generate`.
+- **Auth (C2)**: `lib/auth/role-utils.ts` con `Capability` (8 capabilities), `hasCapability`, `isAdminRole`, `canAssignRole`, `wouldSelfDemote`, `wouldDemoteLastSuperAdmin`; `lib/auth/admin-guard.ts` con guards parametrizados `validateAdmin(capability)` / `guardAdmin(session, capability)` (default retrocompatible `admin.access`); principio "no comparar `role === '...'" documentado en AGENTS.md/ARCHITECTURE.md.
+- **Call-sites (C3)**: capability explícita en los 5 call-sites de los 3 handlers no-content: `GET/PATCH /api/admin/marketing/settings` (`marketing.settings`), `POST /api/admin/marketing/revalidate` (`marketing.settings`), `GET/PUT /api/admin/notifications/settings` (`notifications.manage`). Los 37 handlers CRUD de contenido marketing quedan con default `admin.access` por diseño (mismo set de roles que `marketing.content`: SUPER_ADMIN|ADMIN|EDITOR).
+- `lib/auth/protected-routes.ts`: capability declarada por ruta como referencia de implementación.
+
+### Archivos Modificados
+
+- `lib/db/schema.ts`, `lib/db/queries/users.ts` (nuevo), `lib/db/queries/index.ts`, `drizzle/0004_omniscient_sunfire.sql` + `drizzle/meta/*` (nuevos)
+- `lib/auth/role-utils.ts`, `lib/auth/admin-guard.ts`, `lib/auth/protected-routes.ts`
+- `app/api/admin/marketing/settings/route.ts`, `app/api/admin/marketing/revalidate/route.ts`, `app/api/admin/notifications/settings/route.ts` (capability explícita)
+- `tests/api/admin/marketing/guard.spec.ts`, `tests/api/admin/marketing/helpers.ts` (createUser con role parametrizable)
+- `ARCHITECTURE.md` (matriz de capacidades), `AGENTS.md` (principio role-utils)
+
+### Tests
+
+- Unit (C2): `tests/unit/auth/role-utils.test.ts`, `tests/unit/auth/admin-guard.test.ts`, `tests/unit/db/users-role.test.ts` — matriz, guards con capability, default retrocompat.
+- API (C2/C3): `tests/api/admin/marketing/guard.spec.ts` (+bloque EDITOR 403 en settings/revalidate), `tests/api/admin/notifications/settings-guard.spec.ts` (+EDITOR 403), `settings-happy.spec.ts` (ADMIN happy-path SQL real). Los tests EDITOR requieren migración 0004 aplicada; skipean limpio sin `DATABASE_URL`.
+
+### Pendientes de DB
+
+- **Migración `0004_omniscient_sunfire.sql` sin aplicar**: requiere `DATABASE_URL` (Neon). Tras aplicar, verificar con `SELECT enum_range(NULL::user_role)` = `{USER,ADMIN,SUPER_ADMIN,EDITOR}`. Hasta entonces, los API tests EDITOR-403 no pueden ejecutarse contra DB real (skipean limpio).
+
+### Variables de Entorno
+
+Ninguna nueva.

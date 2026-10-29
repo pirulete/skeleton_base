@@ -32,7 +32,24 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 | Rol | Alcance |
 |-----|---------|
 | `USER` | Área privada (`app/(app)`) |
-| `ADMIN` | Back-office (`app/admin`) + área privada |
+| `EDITOR` | Back-office: contenido de marketing (`marketing.content`) + acceso al panel |
+| `ADMIN` | Back-office completo excepto `users.manage` / `audit.view` + área privada |
+| `SUPER_ADMIN` | Todas las capacidades (incluye gestión de usuarios y auditoría) |
+
+### Matriz de capacidades (`lib/auth/role-utils.ts` — fuente única de verdad)
+
+| Capability | SUPER_ADMIN | ADMIN | EDITOR | USER |
+|---|---|---|---|---|
+| `admin.access` | ✅ | ✅ | ✅ | ❌ |
+| `marketing.content` | ✅ | ✅ | ✅ | ❌ |
+| `marketing.settings` | ✅ | ✅ | ❌ | ❌ |
+| `notifications.manage` | ✅ | ✅ | ❌ | ❌ |
+| `media.manage` (declarada) | ✅ | ✅ | ❌ | ❌ |
+| `contacts.view` (declarada) | ✅ | ✅ | ❌ | ❌ |
+| `users.manage` (Fase C) | ✅ | ❌ | ❌ | ❌ |
+| `audit.view` (Fase C) | ✅ | ❌ | ❌ | ❌ |
+
+Principio: **nunca comparar `role === '...'` directamente** en handlers/componentes — usar `hasCapability(role, capability)` / `isAdminRole(role)` / `canAssignRole(actor, target)` de `lib/auth/role-utils.ts`, o los guards parametrizados `guardAdmin(session, capability?)` / `validateAdmin(capability?)` (default `admin.access`). Reglas de gobierno (helpers puros, endpoint en Fase C): `wouldSelfDemote` y `wouldDemoteLastSuperAdmin` (con `countSuperAdmins()` de `lib/db/queries/users.ts`).
 
 ## Estructura de Carpetas
 
@@ -40,28 +57,34 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 - `app/(app)` — área privada autenticada (dashboard, settings, notifications)
 - `app/admin` — back-office (requiere `validateAdmin`)
   - `app/admin/marketing/` — CMS de marketing (pages, blog, products, categories, settings)
+  - `app/admin/media/` — media library (`page.tsx` con guard `media.manage` + estado degradado)
+  - `app/admin/contacts/` — bandeja de contactos (`page.tsx` con guard `contacts.view` + banner degradado si falta la tabla)
 - `app/api/` — route handlers
   - `app/api/auth/` — endpoints de autenticación
   - `app/api/user/` — endpoints del usuario autenticado
     - `app/api/user/push/` — push subscriptions Web Push/VAPID (vapid-key, subscription, click)
     - `app/api/user/notifications/` — inbox (listado paginado, mark-read, soft-delete, unread-count, preferencias)
-  - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit)
+  - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit y persistencia en `contact_messages`)
   - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
     - `app/api/admin/marketing/` — CRUD del CMS (pages, sections, blog, products, categories, settings, revalidate)
     - `app/api/admin/notifications/` — settings globales de notificaciones (pushEnabled/inboxEnabled)
+    - `app/api/admin/media/` — media library (GET list + POST upload, DELETE `[id]`; guard `media.manage`)
+    - `app/api/admin/contacts/` — bandeja de contactos (GET list paginado + PATCH `[id]` triage; guard `contacts.view`)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
   - `components/marketing/` — render público del CMS: `blocks/` (10 block types), `block-renderer.tsx`, `block-states.tsx`, `post-content.tsx`
   - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
   - `components/notifications/` — infraestructura push/inbox client: `service-worker-registrar.tsx` (registra `/sw.js`), `push-soft-prompt.tsx`, `preference-toggles.tsx`, `notification-badge.tsx`, `notification-dropdown.tsx`, `notification-item.tsx`, `notification-filters.tsx`, `empty-state.tsx`
   - `components/admin/marketing/` — editor admin del CMS (Stack Builder, forms, listados)
+  - `components/admin/media/` — media library (`media-grid.tsx` browse/borrar/copy-URL + `upload-dialog.tsx`)
+  - `components/admin/contacts/` — bandeja de contactos (`contacts-table.tsx` filtro/paginación + `contact-detail-dialog.tsx` triage + `contact-status-badge.tsx`)
   - `components/preview/` — mockups efímeros (se eliminan al implementar)
 - `hooks/` — hooks custom
   - `hooks/use-push-subscription.ts` — suscripción Web Push (VAPID, PushManager, pushsubscriptionchange)
   - `hooks/use-notifications.ts` — inbox client (lista paginada, unread polling 30s, mark-read, soft-delete, preferencias)
 - `public/` — assets estáticos; `public/sw.js` es el Service Worker de push (estático, sin build)
 - `lib/` — lógica de negocio
-  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`)
+  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`, `queries/contacts.ts`)
   - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder
   - `lib/notifications/` — motor de notificaciones: `engine.ts` (inbox-first + dedup por groupId + dispatch), `events.ts` (tipos de evento), `priority.ts` (P1-P3 + TYPE_ICONS), `triggers.ts` (ejemplos: `account.welcome`, `account.email_verified`)
   - `lib/push/` — infraestructura Web Push: `sender.ts` (web-push + VAPID, manejo 404/410 → revoke), `preferences.ts` (canal/categoría), `push-log.ts` (log de envíos)
@@ -70,15 +93,27 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
   - `lib/auth/` — guards, validaciones, schemas (`admin-guard.ts`, `password.ts`, `protected-routes.ts`)
   - `lib/audit/` — helpers de auditoría (20+ eventos: auth, avatar, terms, push, notifications, marketing)
   - `lib/api-docs/` — spec OpenAPI de endpoints
+  - `lib/blob/` — cliente Vercel Blob REST (`client.ts`: `blobPut`/`blobDelete`/`isBlobConfigured`, x-api-version 12, override `BLOB_API_URL`)
   - `lib/rate-limit.ts` — rate limiting por IP
   - `lib/validations/notifications.ts` — schemas Zod para endpoints de notificaciones
+  - `lib/validations/media.ts` — schemas Zod de media (4 MB, allowlist MIME sin SVG, list query)
+  - `lib/validations/contacts.ts` — schemas Zod de contactos (triage PATCH ≥1 campo, list query limit/offset/status)
 
 ### Caché del CMS de Marketing
 - Las queries Drizzle (`lib/db/queries/marketing/*`) son puras y NO cachean.
-- La caché vive en `lib/marketing/cache.ts`: `unstable_cache` con tags (`pages:${slug}`, `posts`, `products`, `settings`, `navigation`) y TTL fallback 300s.
+- La caché vive en `lib/marketing/cache.ts`: `unstable_cache` con tags (`pages:${slug}`, `pages:all`, `posts`, `products`, `settings`, `navigation`) y TTL fallback 300s.
 - Toda mutación admin revalida los tags de la entidad afectada vía `revalidateTag` (helper `invalidateForEntity`); invalidación manual: `POST /api/admin/marketing/revalidate`.
 - Slugs reservados para `/[slug]`: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings).
 - Esquema de DB: enums `marketing_status` (draft/published) y `marketing_block_type` (10 block types); tablas `marketing_pages`, `marketing_sections` (FK page cascade, índice page_id+sort_order), `marketing_posts`, `marketing_products` (FK categoría set null, índice category_id, `price` numeric → string en pg), `marketing_categories`, `marketing_settings` (PK key). Migración baseline: `drizzle/0000_*.sql`.
+
+### SEO Técnico + Domain Settings (Fase E)
+
+- **`app/sitemap.ts`** — híbrido: rutas estáticas (`/`, `/blog`, `/shop`, `/login`, `/register`) + `/${slug}` (páginas `published` vía `listPublishedPages`/`getCachedPublishedPages`, tag `pages:all`) + `/blog/${slug}` (`getCachedPosts(500)` — límite explícito porque el default es 20) + `/shop/${slug}` (`getCachedProducts`). Builder puro exportado en `lib/marketing/sitemap-builder.ts` (`buildSitemap`/`buildRobots`/`getBaseUrl`) para unit tests. Excluye drafts (la query filtra) y slugs reservados (defensivo). **Nunca lanza**: try/catch → degrada a solo estáticas sin DB (R1). URLs absolutas: `NEXT_PUBLIC_BASE_URL` (fallback `http://localhost:3000`).
+- **`app/robots.ts`** — `allow: "/"`, `disallow: ["/admin", "/api", "/dashboard", "/settings"]`, `sitemap: {BASE_URL}/sitemap.xml` (shape `MetadataRoute.Robots` de Next 16: `rules[]`).
+- **`lib/marketing/domain-settings.ts`** — resolvers puros con orden **setting (DB) → env → literal** (D2) que **nunca lanzan**: `resolveContactEmail` (→ `DEFAULT_CONTACT_EMAIL`), `resolveGtmId` (`NEXT_PUBLIC_GTM_ID` → `null`), `resolveMaintenanceMode` (`=== true`) y `getPublicDomainSettings()` (try/catch → DB caída = defaults, AC3). **`""`/whitespace = unset** — `settingsSchema` permite `contact_email: ""` (O1: el form admin envía strings vacíos) para no 400ar el PATCH.
+- **Keys de settings**: `contact_email`, `gtm_id`, `maintenance_mode` en `marketing_settings` (sin migración; regex de key ok) — persistidas por el PATCH existente `/api/admin/marketing/settings` (el filtro es `settingsSchema.partial()`; route intacto) y documentadas en `SettingsInput` (`lib/api-docs/schemas/marketing.ts`). `GET /api/public/settings/navigation` **no** expone domain settings (server-only).
+- **GTM**: `components/analytics/google-tag-manager.tsx` (server component, snippet async + `<noscript>` iframe) renderizado en `app/(public)/layout.tsx`; `gtmId == null` → `null` = 0 tags (AC4). `contact_email` se muestra como `mailto:` opcional en el footer público.
+- **`maintenance_mode`**: storage + resolver + toggle admin **sin aplicación** hasta v0.3 (D1 — helper text en el form).
 
 ### Push Notifications + Notification Inbox
 
@@ -89,6 +124,24 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 - **Engine**: `lib/notifications/engine.ts` — inbox-first (siempre persiste), dedup por `groupId` (ventana 24h), dispatch a canales habilitados según preferencias.
 - **Push sender**: `lib/push/sender.ts` — web-push + VAPID, manejo 404/410 → revoke automático de suscripción.
 - **Feature flags**: `lib/notifications/feature-flags.ts` (`isInboxEnabled`, `isPushEnabled`) con patrón cache de marketing.
+
+### Media Library (Fase C)
+
+- **Tabla DB**: `uploaded_files` (id, filename, originalName, mimeType, sizeBytes, storagePath, blobUrl, uploadedBy FK→users `set null`, createdAt, updatedAt) + índices `uploaded_files_uploaded_by_idx`, `uploaded_files_created_at_idx`. Migración `0005_regular_betty_ross.sql` **pendiente de apply** (convención Fase B: sin DATABASE_URL); verificar columnas en `information_schema.columns` tras `pnpm run db:migrate`.
+- **Queries**: `lib/db/queries/files.ts` — `createFile`, `listFiles` (limit/offset + `ILIKE search` sobre originalName), `getFileById`, `deleteFile` (puras, sin caché).
+- **Storage**: `lib/blob/client.ts` — Vercel Blob REST v12 sin SDK (cero dependencias): `blobPut` (pathname server-side `media/{YYYY}/{MM}/{uuid}-{slug}` + random suffix + retry 2 intentos solo en errores retryables), `blobDelete` (idempotente por URL), `isBlobConfigured()`.
+- **Endpoints**: `GET /api/admin/media` (200 `{files,total}` / 400), `POST /api/admin/media` (201 / 400 MIME sin SVG / 413 >4 MB / 502 blob / 503 sin token / 500 con rollback blob↔DB), `DELETE /api/admin/media/[id]` (200 / 404 / 502 con fila intacta) — guard `guardAdmin(session, 'media.manage')` + auditoría vía `auditCreate`/`auditDelete` (`uploaded_file`).
+- **UI**: `/admin/media` (server component `validateAdmin('media.manage')` → EDITOR recibe redirect a `/dashboard`); grid con búsqueda/paginación/copy-URL, upload dialog, banner + upload deshabilitado si `!isBlobConfigured()` (degradación controlada: GET opera solo con DB).
+- **Docs**: entries en `lib/api-docs/paths/admin-media.ts` + `lib/api-docs/schemas/media.ts` (compose en `spec.ts`).
+
+### Contactos (Fase D)
+
+- **Tabla DB**: `contact_messages` (id, name ≤200, email ≤255, message text, status enum `contact_status` (new/contacted/closed) default 'new', notes text nullable, createdAt, updatedAt) + índice `contact_messages_status_created_idx` (status+createdAt). Sin FK a `users` (visitantes anónimos). Migración `0006_*.sql` **pendiente de apply** (convención Fase B/C); verificar columnas en `information_schema.columns` tras `pnpm run db:migrate`.
+- **Queries**: `lib/db/queries/contacts.ts` — `createContactMessage`, `listContactMessages` (limit/offset + filtro status, clamp 1..100 default 50), `getContactMessageById`, `updateContactTriage` (patch parcial, renueva updatedAt) (puras, sin caché).
+- **Validations**: `lib/validations/contacts.ts` — `contactTriageSchema` (≥1 campo vía superRefine, notes ≤2000 nullable), `contactListQuerySchema` (limit/offset/status).
+- **Endpoints**: `POST /api/public/contact` persiste en `contact_messages` + audit CREATE con actor nulo (best-effort: audit falla → 200 igual; INSERT falla → 500 genérico, rate limit intacto), retrocompat `{ok:true}`; `GET /api/admin/contacts` (200 `{contacts,total}` / 400), `PATCH /api/admin/contacts/[id]` (200 / 400 ≥1 campo / 404) — guard `guardAdmin(session, 'contacts.view')` (EDITOR excluido) + audit UPDATE (entity `contact_message`, action `contact_status_changed`). **Sin DELETE** (historial por diseño).
+- **UI**: `/admin/contacts` (server component `validateAdmin('contacts.view')` → EDITOR recibe redirect a `/dashboard`); tabla con filtro por status, paginación offset y modal de triage (Sonner); banner "Migración pendiente" si la tabla no existe (degradado O4, sin 500).
+- **Docs**: entries en `lib/api-docs/paths/admin-contacts.ts` + `lib/api-docs/schemas/contacts.ts` (compose en `spec.ts`); `lib/api-docs/paths/public-marketing.ts` actualizado (persistencia + 500).
 - `tests/`
   - `tests/unit/` — Jest (`.test.ts`)
   - `tests/api/` — Playwright API (`.spec.ts`)
