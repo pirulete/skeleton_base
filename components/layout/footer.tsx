@@ -2,13 +2,30 @@ import Link from "next/link"
 
 import type { NavigationData } from "@/lib/marketing/types"
 
-/** Footer público server-driven: copyright + footerLinks desde settings. */
-export function MarketingFooter({ navigation }: { navigation: NavigationData }) {
+/** Footer público server-driven: copyright + footerLinks desde settings (+ email de contacto opcional). */
+export function MarketingFooter({
+  navigation,
+  contactEmail,
+}: {
+  navigation: NavigationData
+  contactEmail?: string
+}) {
   return (
     <footer className="border-t border-border bg-muted/40">
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row lg:px-8">
         <p className="text-sm text-muted-foreground">
           © {new Date().getFullYear()} {navigation.siteName || "Skeleton"}
+          {contactEmail && (
+            <>
+              {" · "}
+              <a
+                href={`mailto:${contactEmail}`}
+                className="transition-colors hover:text-foreground"
+              >
+                {contactEmail}
+              </a>
+            </>
+          )}
         </p>
         {navigation.footerLinks.length > 0 && (
           <nav aria-label="Legal">
