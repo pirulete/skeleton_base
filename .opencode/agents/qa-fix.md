@@ -1,7 +1,7 @@
 ---
 description: Sana errores detectados en Problems con enfoque de triage, fix mínimo y validación
 mode: subagent
-model: opencode-go/mimo-v2.5
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.3
 permission:
   edit: allow

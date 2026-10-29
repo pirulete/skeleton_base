@@ -1,7 +1,7 @@
 ---
 description: Diseña el plan de reparación agrupando errores por causa raíz
 mode: subagent
-model: opencode-go/mimo-v2.5
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.3
 permission:
   edit: allow
