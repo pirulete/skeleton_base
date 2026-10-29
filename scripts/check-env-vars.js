@@ -11,6 +11,7 @@ const ROOT = path.resolve(__dirname, "..")
 const EXEMPT_VARS = new Set([
   "NODE_ENV", "NEXT_PUBLIC_VERCEL_URL", "NEXT_PUBLIC_VERCEL_ENV",
   "CI", "VERCEL_ENV", "npm_package_name",
+  "NEXT_RUNTIME", // inyectado por Next.js en build/runtime, nunca por el usuario
 ])
 
 const EXEMPT_DIRS = ["node_modules", ".next", "drizzle", ".git", ".validation", "production_artifacts", "test-results"]

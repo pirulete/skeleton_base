@@ -1,13 +1,13 @@
 /**
- * API tests de settings de notificaciones (admin).
- * 401 sin sesión, 403 con sesión USER, PUT happy-path con SQL real (skip graceful).
+ * API tests happy-path de settings de notificaciones (admin, SQL real).
+ * GET defaults + PUT actualiza + auditoría en audit_logs (skip graceful sin DB).
+ * Guards (401/403) en settings-guard.spec.ts.
  * @group api
  */
 import { test, expect } from "@playwright/test";
 import {
   BASE_URL,
   createAdminContext,
-  createAuthedContext,
   createUser,
   deleteUserByEmail,
   getPool,
@@ -15,8 +15,6 @@ import {
 
 const ADMIN_EMAIL = `notif-admin-${Date.now()}@test.local`;
 const ADMIN_PASSWORD = "TestPass123!";
-const USER_EMAIL = `notif-admin-user-${Date.now()}@test.local`;
-const USER_PASSWORD = "TestPass123!";
 
 let serverProbe: Promise<boolean> | null = null;
 
@@ -29,58 +27,7 @@ function serverUp(): Promise<boolean> {
   return serverProbe;
 }
 
-test.describe("Admin notifications settings — 401 sin sesión", () => {
-  test.beforeEach(async () => {
-    test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
-  });
-
-  test("GET → 401", async ({ request }) => {
-    const res = await request.get(`${BASE_URL}/api/admin/notifications/settings`);
-    expect(res.status()).toBe(401);
-  });
-
-  test("PUT → 401", async ({ request }) => {
-    const res = await request.put(`${BASE_URL}/api/admin/notifications/settings`, {
-      data: { pushEnabled: true },
-      headers: { "Content-Type": "application/json" },
-    });
-    expect(res.status()).toBe(401);
-  });
-});
-
 const HAS_DB = Boolean(process.env.DATABASE_URL);
-
-test.describe("Admin notifications settings — 403 con sesión USER", () => {
-  if (!HAS_DB) {
-    test.skip("Requiere DATABASE_URL para crear sesión USER (SQL real)", () => {});
-  } else {
-    test.beforeEach(async () => {
-      test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
-    });
-
-    test.beforeAll(async () => {
-      await createUser({ role: "USER", email: USER_EMAIL, password: USER_PASSWORD });
-    });
-
-    test.afterAll(async () => {
-      await deleteUserByEmail(USER_EMAIL);
-    });
-
-    test("GET y PUT → 403", async () => {
-      const ctx = await createAuthedContext(USER_EMAIL, USER_PASSWORD);
-      try {
-        const get = await ctx.get("/api/admin/notifications/settings");
-        expect(get.status()).toBe(403);
-        const put = await ctx.put("/api/admin/notifications/settings", {
-          data: { inboxEnabled: false },
-        });
-        expect(put.status()).toBe(403);
-      } finally {
-        await ctx.dispose();
-      }
-    });
-  }
-});
 
 test.describe("Admin notifications settings — happy-path (SQL real)", () => {
   if (!HAS_DB) {
