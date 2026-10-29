@@ -12,6 +12,7 @@ import {
   getCachedProducts,
   getCachedSettings,
   getCachedNavigation,
+  getCachedPublishedPages,
   invalidateForEntity,
   revalidateMarketing,
 } from "@/lib/marketing/cache";
@@ -26,6 +27,7 @@ jest.mock("@/lib/db/queries/marketing", () => ({
   getPublishedPosts: jest.fn().mockResolvedValue([]),
   getPublishedProducts: jest.fn().mockResolvedValue([]),
   getSettingsMap: jest.fn().mockResolvedValue({}),
+  listPublishedPages: jest.fn().mockResolvedValue([]),
 }));
 
 import { unstable_cache, revalidateTag } from "next/cache";
@@ -79,6 +81,15 @@ describe("tags y TTL", () => {
     );
   });
 
+  it("getCachedPublishedPages registra key mk-pages-all y tag pages:all", async () => {
+    await getCachedPublishedPages();
+    expect(unstableCacheMock).toHaveBeenCalledWith(
+      expect.any(Function),
+      ["mk-pages-all"],
+      { tags: [CACHE_TAGS.pagesAll], revalidate: MARKETING_CACHE_TTL }
+    );
+  });
+
   it("getCachedNavigation registra tag navigation", async () => {
     await getCachedNavigation();
     expect(unstableCacheMock).toHaveBeenCalledWith(
@@ -90,8 +101,8 @@ describe("tags y TTL", () => {
 });
 
 describe("invalidateForEntity", () => {
-  it("page → pages:<slug>", () => {
-    expect(invalidateForEntity("page", "about")).toEqual(["pages:about"]);
+  it("page → pages:<slug> + pages:all", () => {
+    expect(invalidateForEntity("page", "about")).toEqual(["pages:about", "pages:all"]);
   });
 
   it("post → posts", () => {

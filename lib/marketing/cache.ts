@@ -15,6 +15,7 @@ import {
   getPublishedPosts,
   getPublishedProducts,
   getSettingsMap,
+  listPublishedPages,
 } from "@/lib/db/queries/marketing";
 import {
   DEFAULT_NAVIGATION,
@@ -29,6 +30,7 @@ export const CACHE_TAGS = {
   products: "products",
   settings: "settings",
   navigation: "navigation",
+  pagesAll: "pages:all",
 } as const;
 
 export const pageTag = (slug: string) => `pages:${slug}`;
@@ -61,8 +63,16 @@ export function getCachedProducts(opts: { categorySlug?: string } = {}) {
   )();
 }
 
-/** Mapa key → value de marketing_settings (jsonb). */
-export function getCachedSettings() {
+/** Slugs + updatedAt de páginas publicadas (sitemap). Revalida con `pages:all`. */
+export function getCachedPublishedPages() {
+  return unstable_cache(
+    async () => listPublishedPages(),
+    ["mk-pages-all"],
+    { tags: [CACHE_TAGS.pagesAll], revalidate: MARKETING_CACHE_TTL }
+  )();
+}
+
+/** Mapa key → value de marketing_settings (jsonb). */export function getCachedSettings() {
   return unstable_cache(
     async () => getSettingsMap(),
     ["mk-settings"],
@@ -107,7 +117,7 @@ export type MarketingEntity =
 export function invalidateForEntity(entity: MarketingEntity, slug?: string): string[] {
   switch (entity) {
     case "page":
-      return [pageTag(slug ?? "")];
+      return [pageTag(slug ?? ""), CACHE_TAGS.pagesAll];
     case "post":
       return [CACHE_TAGS.posts];
     case "product":

@@ -76,6 +76,19 @@ export async function deletePage(id: string) {
   return row;
 }
 
+/** Slugs + updatedAt de páginas publicadas (fuente del sitemap). Solo `published`. */
+export async function listPublishedPages() {
+  return await db
+    .select({
+      id: marketingPages.id,
+      slug: marketingPages.slug,
+      updatedAt: marketingPages.updatedAt,
+    })
+    .from(marketingPages)
+    .where(eq(marketingPages.status, 'published'))
+    .orderBy(desc(marketingPages.updatedAt));
+}
+
 export async function countPublishedPages(): Promise<number> {
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })
