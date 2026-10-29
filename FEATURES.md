@@ -1,5 +1,47 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Domain blocks inyectables por el blueprint (Fase F) — 2026-10-29
+
+> status: released
+> release: v0.2
+> date: 2026-10-29
+> change_id: 2026-10-29-domain-blocks-blueprint
+> module: marketing
+> tags: [blueprint, cms, domain, scaffold]
+
+### Problema
+
+El CMS renderiza 10 config blocks cuyo contenido vive en la config JSON de la sección. Proyectos reales necesitan **domain blocks** (server components que leen tablas de dominio propias con caché tags, patrón latampay: `team`, `services`…), pero no existía mecanismo para agregarlos sin hardcodearlos en el skeleton ni contaminar el enum compartido `marketing_block_type` y `drizzle/` de todos los consumidores.
+
+### Solución Implementada
+
+- **Opción A (inyección)**: módulo opcional versionado en `blueprint/templates/domain-blocks/profiles/` (13 artefactos: schema/registry snippets, preview client, block server, dispatcher `SectionBlock`, query con cache tag `domain:profiles` + `safe()` → `[]`, form, seed idempotente, README de rename y 3 tests) que `scripts/init-project.mjs` inyecta en el clon con `--domain-block profiles` (flag nuevo + `VALID_DOMAIN_BLOCKS` + mapeo `pick('domainBlock', blueprint.Q16)`). El skeleton queda intacto: **cero diff en `drizzle/` y `lib/db/schema.ts`**.
+- **Doble registro** (H1: `block-renderer.tsx` es `"use client"`): `ProfileGridBlock` (server, DB) en `DOMAIN_BLOCKS` de `components/marketing/section-block.tsx` — dispatcher server con fallback a `BlockRenderer` que parchea solo las 2 páginas públicas; `ProfileGridPreview` (client, sin DB) en `BLOCKS` + `section-type-forms/index.tsx` (label/form/`defaultBlockConfig`). Selector admin y API quedan cubiertos vía `BLOCK_TYPE_REGISTRY` (H3); sin endpoints nuevos (D4).
+- **`anchors.json` fuente única** (D5): 18 ops replace/replaceAll + 1 append + 9 copies, ejecutadas por el script y **validadas contra el baseline** por el drift guard `tests/unit/blueprint-domain-blocks.test.ts` (gate `unit`; `find` ×`expectCount` + replace no pre-aplicado + snippets transpilan + registry-snippet `safeParse` + baseline 10/10 + `tsconfig.exclude`). Ajuste O1 del design-review: el guard usa el marker `.validation/injected` (que escribe el script tras inyectar) para saltarse en clon las aserciones de "baseline limpio" (ahí son 11).
+- **init-project**: modo inyección-only sobre clon existente (H8: target poblado + `--domain-block` explícito + parece clon → solo inyecta), `--dry-run` listando el plan completo, idempotencia total (registry con el block → skip; op aplicada → skip; ancla ausente → error fatal accionable), flujo fresh-clone `copies+ops → pnpm install → db:generate offline (graceful + verificación warn de _journal.json y SQL) → db:migrate (graceful) → seed (graceful, count-guard, exit 0)`.
+- **Blueprint**: Q16 (`null | "profiles"`) en `questionnaire.md` + `config-mapping.md` (tabla + mapping JSON) + `answers-example.json` + FAQ y fila Q16 en `blueprint/README.md` + ejemplo `--domain-block profiles` en `QUICKSTART.md`.
+- **Docs**: `ARCHITECTURE.md` §Domain blocks inyectables (patrón de 3 registros, anclas, flujo en clon, marker); feature-spec §Alcance reconciliado con D1 (preview client en `BLOCKS` + registro server en `DOMAIN_BLOCKS`), D3 (tabla `domain_profiles`) y AC1 (seed ejecutado **o degradado con warning**).
+
+### Archivos Modificados
+
+- `blueprint/templates/domain-blocks/profiles/**` (13 archivos nuevos, inertes en el skeleton)
+- `scripts/init-project.mjs` (flag `--domain-block`, `injectDomainBlock`, modo inyección-only, db:generate/seed graceful, marker)
+- `tsconfig.json` (`exclude: blueprint/templates`)
+- `tests/unit/blueprint-domain-blocks.test.ts` (nuevo, drift guard), `tests/unit/blueprint/init-project.test.ts` (+1 smoke `--domain-block invalido`)
+- `blueprint/questionnaire.md`, `blueprint/config-mapping.md`, `blueprint/answers-example.json`, `blueprint/README.md`, `QUICKSTART.md`
+- `ARCHITECTURE.md`, `FEATURES.md`, `production_artifacts/2026-10-29-domain-blocks-blueprint/` (feature-spec reconciliado + app-notes)
+
+### Tests
+
+- `tests/unit/blueprint-domain-blocks.test.ts` — drift guard: 13 artefactos + 18 anclas ×expectCount contra el baseline + replace no pre-aplicado + 8 snippets TS transpilan sin errores de sintaxis + `profileGridSchema.safeParse` (defaults ok, 0/99 fallan) + tolerancia `parseBlockConfig('block_inexistente')` + `tsconfig.exclude`; con `.validation/injected` (clon) salta solo lo baseline-dependent (20 skipped verificados en clon inyectado).
+- `tests/unit/blueprint/init-project.test.ts` (+1) — `--domain-block invalido` sale con error listando `profiles`.
+- En el clon (viajan por `copies`): `tests/unit/domain-blocks-profiles.test.ts` (defaults/rechazo del schema + `safeProfiles` → `[]` con DB caída), `tests/api/admin/marketing/profile-grid-happy.spec.ts` (POST secciones `profile_grid` con SQL real: 201 + config persistida + defaults + 400 limit 99; guards ya cubiertos por `guard.spec.ts`), `tests/e2e/profile-grid-block.spec.ts` (página publicada + seed 2 perfiles → nombres visibles en `/{slug}` + sección con config inválida no rompe la página).
+- Verificación E2E de inyección (clon real temporal): schema/enum/registry (11 keys) parcheados, migración `0007` generada por `db:generate` offline con `ADD VALUE 'profile_grid'` + `CREATE TABLE "domain_profiles"`, `tsc --noEmit` en verde en el clon (red H4), drift guard skipea con el marker, re-ejecución → "ya inyectado, omitiendo", dir temporal limpiado.
+
+### Variables de Entorno
+
+Ninguna.
+
 ## ✨ SEO técnico (sitemap/robots) + domain settings (Fase E) — 2026-10-29
 
 > status: released

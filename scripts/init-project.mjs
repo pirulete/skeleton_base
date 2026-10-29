@@ -317,7 +317,7 @@ function verifyDomainBlockMigration(target) {
   try {
     const journal = JSON.parse(readFileSync(join(target, 'drizzle', 'meta', '_journal.json'), 'utf8'));
     const last = journal.entries[journal.entries.length - 1];
-    const sql = readFileSync(join(target, 'drizzle', last.file), 'utf8');
+    const sql = readFileSync(join(target, 'drizzle', `${last.tag}.sql`), 'utf8');
     const ok = sql.includes("ADD VALUE 'profile_grid'") && sql.includes('CREATE TABLE "domain_profiles"');
     if (!ok) console.warn('  ⚠️  La migración generada no contiene profile_grid/domain_profiles — corré manual: pnpm run db:generate');
   } catch (err) {
