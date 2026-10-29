@@ -13,5 +13,6 @@
   "Q12": { "rutinas": ["hasMany:ejercicios"], "clientes": ["hasMany:rutinas"] },
   "Q13": ["USER", "TRAINER", "ADMIN"],
   "Q14": ["home", "pricing", "about", "blog"],
-  "Q15": { "metrics": ["clientes_activos", "rutinas_creadas", "tasa_completado"] }
+  "Q15": { "metrics": ["clientes_activos", "rutinas_creadas", "tasa_completado"] },
+  "Q16": null
 }

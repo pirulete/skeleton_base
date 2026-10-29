@@ -2,13 +2,13 @@
 
 ## Que es
 
-El blueprint es un sistema de scaffolding que reduce el setup de un nuevo proyecto desde `skeleton_base` de ~2 horas a <5 minutos. Consta de un questionnaire de 15 preguntas + script de scaffolding + 5 templates de proyecto (patterns).
+El blueprint es un sistema de scaffolding que reduce el setup de un nuevo proyecto desde `skeleton_base` de ~2 horas a <5 minutos. Consta de un questionnaire de 16 preguntas + script de scaffolding + 5 templates de proyecto (patterns) + domain blocks inyectables opcionales.
 
 ## Cómo usarlo
 
 ### 1. Responder el questionnaire
 
-Abre `blueprint/questionnaire.md` y completa las 15 preguntas. Las respuestas van en un archivo JSON:
+Abre `blueprint/questionnaire.md` y completa las 16 preguntas. Las respuestas van en un archivo JSON:
 
 ```bash
 cp blueprint/answers-example.json blueprint/answers.json
@@ -60,6 +60,7 @@ Seguir `production_artifacts/2026-08-23-new-project/new-project-plan.md` - Fase 
 | Q13 | Roles | USER, TRAINER, ADMIN |
 | Q14 | Paginas publicas | home, pricing, about, blog |
 | Q15 | Metricas | clientes_activos, rutinas_creadas, tasa_completado |
+| Q16 | Domain block | profiles (o none) |
 
 Ver `blueprint/answers-example.json` para el JSON completo.
 
@@ -80,9 +81,13 @@ Ver `blueprint/answers-example.json` para el JSON completo.
 
 Si. El pattern solo agrega archivos nuevos (schema append, queries, API, UI). Puedes ejecutar `init-project.mjs --pattern <name>` en un clon existente o agregar los snippets manualmente desde `blueprint/patterns/<name>.md`.
 
-### Que pasa si no respondo las preguntas de dominio (Q11-Q15)?
+### Que pasa si no respondo las preguntas de dominio (Q11-Q16)?
 
 Nada. Son opcionales y refinables en Fase 1. El script genera el clon con el pattern seleccionado (o sin pattern) y puedes agregar entidades despues.
+
+### Puedo agregar un domain block despues de clonar?
+
+Si. `node scripts/init-project.mjs --name <proyecto> --domain-block profiles --target <clon>` inyecta el módulo completo (tabla, block server, form, seed, tests) sobre un clon existente, regenera la migración con `db:generate` y es idempotente (segunda ejecución → "ya inyectado, omitiendo"). Sin `--domain-block`, Q16 `null` no inyecta nada. Ver `blueprint/templates/domain-blocks/profiles/README.md` para renombrar el ejemplo a tu dominio.
 
 ### Puedo usar el blueprint sin el script?
 
@@ -112,7 +117,7 @@ En el repositorio del proyecto, bajo issues. Inclui el output completo de `init-
 - `QUICKSTART.md` - Guia minima de setup manual
 - `production_artifacts/2026-08-23-clone-skeleton/clone-guide.md` - Guia detallada de clonacion
 - `production_artifacts/2026-08-23-new-project/new-project-plan.md` - Plan por fases de un proyecto real
-- `blueprint/questionnaire.md` - Las 15 preguntas
+- `blueprint/questionnaire.md` - Las 16 preguntas
 - `blueprint/config-mapping.md` - Mapeo respuestas a acciones
 - `production_artifacts/2026-09-16-project-blueprint/feature-spec.md` - Spec de la feature
 - `production_artifacts/2026-09-16-project-blueprint/technical-design.md` - Diseno tecnico

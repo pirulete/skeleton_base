@@ -115,6 +115,9 @@ O con flags directos:
 
 ```bash
 node scripts/init-project.mjs --name "mi-app" --pattern saas --lang es --dry-run
+
+# Con domain block opcional (Q16): inyecta tabla domain_profiles + block profile_grid
+node scripts/init-project.mjs --name "mi-app" --domain-block profiles
 ```
 
 Detalle completo en `blueprint/README.md`.

@@ -1,6 +1,6 @@
 # Project Blueprint — Questionnaire
 
-Guía de 15 preguntas para configurar un nuevo proyecto desde `skeleton_base`. Las respuestas se exportan a `answers.json` y se consumen con `init-project.mjs`.
+Guía de 16 preguntas para configurar un nuevo proyecto desde `skeleton_base`. Las respuestas se exportan a `answers.json` y se consumen con `init-project.mjs`.
 
 ---
 
@@ -140,6 +140,14 @@ Estas preguntas son **opcionales** y refinables en Fase 1. Sirven para dimension
 - **Default**: `{ "metrics": [] }`
 - **Afecta**: Dashboard cards, queries de agregación
 
+### Q16 — Domain block opcional
+
+- **Pregunta**: ¿Quieres inyectar un domain block de ejemplo (server component que lee una tabla de dominio propia)?
+- **Tipo**: `enum | null`
+- **Opciones**: `profiles`, `none`
+- **Default**: `none` (`null` en answers.json)
+- **Afecta**: `init-project.mjs --domain-block` — inyecta tabla, valor de enum, block server + preview, form, seed y tests en el clon (plantilla en `blueprint/templates/domain-blocks/`). Funciona con cualquier pattern de Q3.
+
 ---
 
 ## Template de answers.json
@@ -162,7 +170,8 @@ Copia este template y completa tus respuestas:
   "Q12": {},
   "Q13": ["USER", "ADMIN"],
   "Q14": ["home"],
-  "Q15": { "metrics": [] }
+  "Q15": { "metrics": [] },
+  "Q16": null
 }
 ```
 

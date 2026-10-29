@@ -4,12 +4,13 @@
 
 import { execSync } from 'node:child_process';
 import { cpSync, readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 
 const SKELETON_DIR = resolve(import.meta.dirname, '..');
 
 const VALID_DOMAINS = ['saas', 'ecommerce', 'blog', 'services', 'education'];
 const VALID_FEATURES = ['cms', 'push', 'notifications'];
+const VALID_DOMAIN_BLOCKS = ['profiles'];
 const EXCLUDED_DIRS = ['.git', 'node_modules', '.next', 'production_artifacts', '.engram', 'coverage'];
 
 const USAGE = `Uso: node scripts/init-project.mjs --name <nombre> [opciones]
@@ -20,6 +21,7 @@ Opciones:
   --lang <code>            Idioma (default: es)
   --timezone <tz>          Timezone IANA (default: UTC)
   --features <list>        CSV de features: cms,push,notifications (default: all)
+  --domain-block <name>    Domain block opcional: profiles (default: none)
   --target <path>          Directorio destino (default: ./<name>)
   --from-blueprint <json>  Archivo answers.json del blueprint
   --dry-run                Solo muestra qué haría, sin escribir
@@ -59,6 +61,10 @@ function parseArgs(argv) {
       case '--features':
         args.features = argv[++i];
         args.explicit.add('features');
+        break;
+      case '--domain-block':
+        args.domainBlock = argv[++i];
+        args.explicit.add('domainBlock');
         break;
       case '--target':
         args.target = argv[++i];
@@ -107,6 +113,7 @@ function applyBlueprint(args, blueprint) {
     pick('timezone', blueprint.Q5.timezone);
   }
   if (Array.isArray(blueprint.Q6) && blueprint.Q6.length > 0) pick('features', blueprint.Q6.join(','));
+  pick('domainBlock', blueprint.Q16);
   return out;
 }
 
@@ -198,6 +205,126 @@ function gitInit(target) {
   });
 }
 
+// ── Domain blocks inyectables (blueprint/templates/domain-blocks/<name>/) ──
+
+const DOMAIN_BLOCKS_DIR = join(SKELETON_DIR, 'blueprint', 'templates', 'domain-blocks');
+
+/** Inline de @@SNIPPET:archivo@@ con líneas `import ...` stripadas (op registry-schema). */
+function inlineSnippet(blockDir, text) {
+  return text.replace(/@@SNIPPET:([^@]+)@@/g, (_, file) => {
+    const src = readFileSync(join(blockDir, file), 'utf8');
+    return src.split('\n').filter((line) => !line.startsWith('import ')).join('\n');
+  });
+}
+
+/** Primera línea substantiva de un snippet (marcador idempotente del op append). */
+function snippetMarker(snippet) {
+  return snippet.split('\n').find((line) => line.trim() && !line.trim().startsWith('//')) ?? snippet;
+}
+
+/**
+ * Aplica una op de anchors.json sobre el target.
+ * Semántica: replace (find exacto × expectCount), replaceAll (idem con expectCount fijo),
+ * append (EOF). Find ausente + replace ya presente → skip "aplicado".
+ * Find ausente + replace ausente → error fatal con id-op y archivo (drift del target).
+ */
+function applyDomainBlockOp(target, op, blockDir) {
+  const filePath = join(target, op.file);
+  if (op.type === 'append') {
+    const snippet = readFileSync(join(blockDir, op.snippet), 'utf8');
+    let content = existsSync(filePath) ? readFileSync(filePath, 'utf8') : '';
+    if (content.includes(snippetMarker(snippet))) {
+      log('⏭️ ', `op ${op.id}: ya aplicada, omitiendo`);
+      return;
+    }
+    if (content && !content.endsWith('\n')) content += '\n';
+    writeFileSync(filePath, content + snippet + (snippet.endsWith('\n') ? '' : '\n'));
+    return;
+  }
+  if (!existsSync(filePath)) {
+    console.error(`❌ Inyección abortada: falta ${op.file} (op ${op.id})`);
+    process.exit(1);
+  }
+  const content = readFileSync(filePath, 'utf8');
+  const replacement = inlineSnippet(blockDir, op.replace);
+  const expect = op.expectCount ?? 1;
+  const count = content.split(op.find).length - 1;
+  if (count === 0) {
+    if (content.includes(replacement)) {
+      log('⏭️ ', `op ${op.id}: ya aplicada, omitiendo`);
+      return;
+    }
+    console.error(`❌ Inyección abortada: ancla no encontrada en ${op.file} (op ${op.id}).`);
+    console.error(`   El target no contiene el texto esperado (drift). Actualizá anchors.json o el target.`);
+    process.exit(1);
+  }
+  if (count !== expect) {
+    console.error(`❌ Inyección abortada: ancla "${op.id}" aparece ${count} veces en ${op.file} (esperaba ${expect}).`);
+    process.exit(1);
+  }
+  writeFileSync(filePath, content.split(op.find).join(replacement));
+}
+
+/**
+ * Inyecta un domain block sobre el target usando anchors.json como fuente única.
+ * Idempotencia: si el registry del target ya contiene el block → skip total.
+ * Tras aplicar copies+ops marca `.validation/injected` (guard del drift guard en clon).
+ */
+function injectDomainBlock(target, name, { dryRun = false } = {}) {
+  const blockDir = join(DOMAIN_BLOCKS_DIR, name);
+  const anchorsPath = join(blockDir, 'anchors.json');
+  if (!existsSync(anchorsPath)) {
+    console.error(`❌ Domain block desconocido: "${name}". Válidos: ${VALID_DOMAIN_BLOCKS.join(', ')}`);
+    process.exit(1);
+  }
+  const anchors = JSON.parse(readFileSync(anchorsPath, 'utf8'));
+
+  if (dryRun) {
+    console.log(`  🔍 Dry-run: inyección de domain block "${name}":`);
+    for (const copy of anchors.copies) console.log(`  🔍 Dry-run: copiar ${copy.from} → ${copy.to}`);
+    for (const op of anchors.ops) console.log(`  🔍 Dry-run: op ${op.id} (${op.type}) → ${op.file}`);
+    if (anchors.seed) console.log(`  🔍 Dry-run: seed graceful → npx tsx ${anchors.seed}`);
+    return;
+  }
+
+  const registryPath = join(target, 'lib', 'marketing', 'schemas', 'blocks.ts');
+  if (existsSync(registryPath) && readFileSync(registryPath, 'utf8').includes(name === 'profiles' ? 'profile_grid' : name)) {
+    log('⏭️ ', `domain block "${name}" ya inyectado, omitiendo`);
+    return;
+  }
+
+  for (const copy of anchors.copies) {
+    const to = join(target, copy.to);
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(join(blockDir, copy.from), to);
+  }
+  log('✅ ', `Domain block "${name}": ${anchors.copies.length} archivos copiados`);
+
+  for (const op of anchors.ops) {
+    applyDomainBlockOp(target, op, blockDir);
+  }
+  log('✅ ', `Domain block "${name}": ${anchors.ops.length} operaciones aplicadas`);
+
+  mkdirSync(join(target, '.validation'), { recursive: true });
+  writeFileSync(
+    join(target, '.validation', 'injected'),
+    JSON.stringify({ block: name, injectedAt: new Date().toISOString() }, null, 2) + '\n'
+  );
+}
+
+/** Warn (no aborta): el último entry del _journal.json es nuevo y el SQL trae enum+tabla del block. */
+function verifyDomainBlockMigration(target) {
+  try {
+    const journal = JSON.parse(readFileSync(join(target, 'drizzle', 'meta', '_journal.json'), 'utf8'));
+    const last = journal.entries[journal.entries.length - 1];
+    const sql = readFileSync(join(target, 'drizzle', last.file), 'utf8');
+    const ok = sql.includes("ADD VALUE 'profile_grid'") && sql.includes('CREATE TABLE "domain_profiles"');
+    if (!ok) console.warn('  ⚠️  La migración generada no contiene profile_grid/domain_profiles — corré manual: pnpm run db:generate');
+  } catch (err) {
+    console.warn(`  ⚠️  No se pudo verificar la migración generada (${err.message}) — corré manual: pnpm run db:generate`);
+  }
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
 
@@ -238,12 +365,26 @@ function main() {
     }
   }
 
+  if (finalArgs.domainBlock && !VALID_DOMAIN_BLOCKS.includes(finalArgs.domainBlock)) {
+    console.error(`❌ Domain block inválido: "${finalArgs.domainBlock}". Válidos: ${VALID_DOMAIN_BLOCKS.join(', ')}`);
+    process.exit(1);
+  }
+
   const name = finalArgs.name.trim();
   const target = resolve(finalArgs.target || `./${name}`);
 
   console.log(`📋 init-project: Creando proyecto "${toTitle(name)}"...`);
 
-  if (existsSync(target) && readdirSafe(target).length > 0) {
+  const targetPopulated = existsSync(target) && readdirSafe(target).length > 0;
+  if (targetPopulated) {
+    const looksLikeClone = existsSync(join(target, 'package.json')) && existsSync(join(target, 'lib', 'db', 'schema.ts'));
+    if (finalArgs.domainBlock && looksLikeClone) {
+      // Modo inyección-only (H8): clon existente + --domain-block explícito.
+      log('💉 ', `Inyectando domain block "${finalArgs.domainBlock}" sobre el clon existente...`);
+      injectDomainBlock(target, finalArgs.domainBlock, { dryRun: Boolean(finalArgs.dryRun) });
+      console.log(finalArgs.dryRun ? '  ✅ Dry-run de inyección completado. Nada fue escrito.' : `  ✅ Domain block inyectado en ${target}`);
+      process.exit(0);
+    }
     console.error(`❌ Ya existe. Elige otro nombre o --target diferente`);
     process.exit(1);
   }
@@ -254,6 +395,7 @@ function main() {
     console.log(`  🔍 Dry-run: layout title → ${toTitle(name)}`);
     console.log(`  🔍 Dry-run: api-docs title → ${toTitle(name)} API`);
     console.log(`  🔍 Dry-run: .env.local (APP_TIMEZONE=${finalArgs.timezone})`);
+    if (finalArgs.domainBlock) injectDomainBlock(target, finalArgs.domainBlock, { dryRun: true });
     console.log(`  🔍 Dry-run: pnpm install + db:migrate + git init`);
     console.log(`  ✅ Dry-run completado. Nada fue escrito.`);
     process.exit(0);
@@ -274,6 +416,11 @@ function main() {
   log('🔑', 'Generando .env.local...');
   generateEnvLocal(target, finalArgs.timezone);
 
+  if (finalArgs.domainBlock) {
+    log('💉 ', `Inyectando domain block "${finalArgs.domainBlock}"...`);
+    injectDomainBlock(target, finalArgs.domainBlock, { dryRun: false });
+  }
+
   log('📦', 'Instalando dependencias...');
   try {
     run('pnpm install', { cwd: target });
@@ -282,12 +429,36 @@ function main() {
     process.exit(1);
   }
 
+  if (finalArgs.domainBlock) {
+    log('🧬 ', 'Generando migración del domain block (db:generate, offline)...');
+    const generated = run('pnpm run db:generate', {
+      cwd: target,
+      graceful: true,
+      warnMsg: 'db:generate falló. Corré manualmente en el clon: pnpm run db:generate',
+    });
+    if (generated !== null) verifyDomainBlockMigration(target);
+  }
+
   log('🗃️ ', 'Migrando base de datos...');
   run('pnpm run db:migrate', {
     cwd: target,
     graceful: true,
     warnMsg: 'DB no disponible (¿DATABASE_URL configurada?). Se continúa sin migrar.',
   });
+
+  if (finalArgs.domainBlock) {
+    const seedScript = JSON.parse(
+      readFileSync(join(DOMAIN_BLOCKS_DIR, finalArgs.domainBlock, 'anchors.json'), 'utf8')
+    ).seed;
+    if (seedScript) {
+      log('🌱', 'Seed del domain block (graceful)...');
+      run(`npx tsx ${seedScript}`, {
+        cwd: target,
+        graceful: true,
+        warnMsg: 'Seed omitido (¿db:migrate aplicado?). Nunca aborta.',
+      });
+    }
+  }
 
   log('🔍', 'Verificando...');
   const verify = [

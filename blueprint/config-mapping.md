@@ -48,6 +48,7 @@ Mapeo completo de cada respuesta del `questionnaire.md` a una acción concreta s
 | Q13 | `["USER", "TRAINER", "ADMIN"]` | Agregar enum `user_role` con valores extendidos, actualizar guards | `lib/db/schema.ts`, `lib/auth/admin-guard.ts` |
 | Q14 | `["home", "pricing"]` | Crear páginas públicas base | `app/(public)/page.tsx`, `app/(public)/pricing/page.tsx` |
 | Q15 | `{ "metrics": ["clientes_activos"] }` | Crear query de métricas + dashboard card | `lib/db/queries/metrics.ts`, `app/(app)/dashboard/page.tsx` |
+| Q16 | `"profiles"` | Inyectar domain block profile_grid: tabla `domain_profiles`, valor `'profile_grid'` en el enum, registry + forms, dispatcher `SectionBlock`, query con cache tag `domain:profiles`, seed y tests. `null` = no inyecta | `blueprint/templates/domain-blocks/profiles/` → `lib/db/schema.ts`, `lib/marketing/schemas/blocks.ts`, `components/marketing/`, `components/admin/marketing/section-type-forms/`, `scripts/seed-domain-profiles.ts`, `tests/` |
 
 ---
 
@@ -102,7 +103,8 @@ El script genera `.env.local` desde `.env.example` (solo si no existe) sustituye
     "Q12_relations": { "type": "object", "targets": ["lib/db/schema.ts:foreign_keys"] },
     "Q13_roles": { "type": "string[]", "targets": ["lib/db/schema.ts:enums", "lib/auth/admin-guard.ts"] },
     "Q14_pages": { "type": "string[]", "targets": ["app/(public)/"] },
-    "Q15_metrics": { "type": "object", "targets": ["app/(app)/dashboard/page.tsx", "lib/db/queries/metrics.ts"] }
+    "Q15_metrics": { "type": "object", "targets": ["app/(app)/dashboard/page.tsx", "lib/db/queries/metrics.ts"] },
+    "Q16_domain_block": { "type": "enum", "values": ["profiles", "none"], "targets": ["lib/db/schema.ts:tables", "lib/marketing/schemas/blocks.ts", "components/marketing/", "components/admin/marketing/section-type-forms/"] }
   },
   "rename": {
     "package.json": { "name": "Q1", "version": "0.1.0" },
