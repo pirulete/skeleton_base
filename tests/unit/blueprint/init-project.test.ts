@@ -83,6 +83,20 @@ describe('init-project.mjs', () => {
         expect(output).toBeTruthy();
       }
     });
+
+    it('fails with clear message when --domain-block is invalid', () => {
+      try {
+        execSync(`node ${SCRIPT_PATH} --name demo --domain-block invalido`, {
+          encoding: 'utf-8',
+          timeout: 10000,
+          stdio: 'pipe',
+        });
+        fail('Expected non-zero exit code');
+      } catch (err: any) {
+        const output = (err.stderr || '') + (err.stdout || '');
+        expect(output).toContain('profiles');
+      }
+    });
   });
 
   describe('answers-example.json', () => {
@@ -109,6 +123,7 @@ describe('init-project.mjs', () => {
       if (!existsSync(FIXTURES_DIR)) {
         execSync(`mkdir -p ${FIXTURES_DIR}`);
       }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- test CJS (require dinámico en dry-run)
       const { writeFileSync } = require('fs');
       writeFileSync(tmpAnswers, JSON.stringify(MINIMAL_ANSWERS, null, 2));
 
