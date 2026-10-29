@@ -1,3 +1,5 @@
+import Link from "next/link"
+import { Image as ImageIcon, Layers, Mail } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
 
 export default async function AdminLayout({
@@ -10,7 +12,32 @@ export default async function AdminLayout({
   return (
     <div className="min-h-screen">
       <header className="border-b border-border px-6 py-3">
-        <p className="text-sm font-medium">Back-office</p>
+        <div className="flex items-center gap-4">
+          <p className="text-sm font-medium">Back-office</p>
+          <nav aria-label="Back-office" className="flex items-center gap-3">
+            <Link
+              href="/admin/marketing"
+              className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Layers className="h-4 w-4" aria-hidden />
+              Marketing
+            </Link>
+            <Link
+              href="/admin/media"
+              className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <ImageIcon className="h-4 w-4" aria-hidden />
+              Media
+            </Link>
+            <Link
+              href="/admin/contacts"
+              className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Mail className="h-4 w-4" aria-hidden />
+              Contacts
+            </Link>
+          </nav>
+        </div>
       </header>
       {children}
     </div>

@@ -109,7 +109,7 @@ export const publicMarketingPaths = {
     post: {
       tags: ['Marketing Public'],
       summary: 'Enviar mensaje de contacto',
-      description: 'Valida payload con Zod y aplica rate limit por IP (100 req/min). v0.1: sin persistencia ni email.',
+      description: 'Valida payload con Zod y aplica rate limit por IP (100 req/min). Persiste en contact_messages (status new) y audita CREATE con actor nulo (sin envío de email).',
       requestBody: {
         required: true,
         content: { 'application/json': { schema: { $ref: '#/components/schemas/ContactInput' } } },
@@ -121,6 +121,7 @@ export const publicMarketingPaths = {
         },
         '400': { description: 'Validación fallida', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
         '429': { description: 'Rate limit excedido', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
+        '500': { description: 'Error al persistir (tabla ausente pre-migración)', content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorResponse' } } } },
       },
     },
   },

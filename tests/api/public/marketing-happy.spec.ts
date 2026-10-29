@@ -6,20 +6,7 @@
  * no tiene la página home publicada (patrón estándar de happy-path con SQL real).
  */
 import { test, expect, request as pwRequest, type APIRequestContext } from "@playwright/test";
-
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
-
-let serverProbe: Promise<boolean> | null = null;
-
-/** Skip graceful si no hay servidor en BASE_URL (patrón tests/api/auth/helpers). */
-function serverUp(): Promise<boolean> {
-  if (!serverProbe) {
-    serverProbe = fetch(`${BASE_URL}/api/auth/csrf`, { signal: AbortSignal.timeout(2500) })
-      .then((res) => res.ok)
-      .catch(() => false);
-  }
-  return serverProbe;
-}
+import { BASE_URL, contactTableReady, serverUp } from "../admin/marketing/helpers";
 
 let api: APIRequestContext;
 
@@ -29,7 +16,9 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await api.dispose();
+  // `api` queda undefined si beforeAll skipeó (servidor caído) → evita el
+  // TypeError que Playwright atribuía como flaky al último test del archivo.
+  await api?.dispose();
 });
 
 test("GET /api/public/settings/navigation → 200 con defaults", async () => {
@@ -131,9 +120,34 @@ test("POST /api/public/contact → 200 ok con payload válido", async () => {
   const response = await api.post("/api/public/contact", {
     data: { name: "Ana", email: "ana@ejemplo.com", message: "Hola, quiero más info." },
   });
+
+  // O1 (design-review): desde Fase D la ruta persiste en `contact_messages`.
+  // 500 = INSERT falló → verificar si es la migración 0006 sin apply (skip
+  // ambiental, misma convención que admin-media.spec) y NO fallar en rojo.
+  if (response.status() === 500) {
+    const skipReason = await contactTableSkipReason();
+    test.skip(
+      Boolean(skipReason),
+      skipReason ?? "POST 500 con contact_messages presente (fallo real, no ambiental)"
+    );
+  }
+
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ ok: true });
 });
+
+/**
+ * Si el POST responde 500, devuelve la razón de skip ambiental (migración 0006
+ * sin apply o DB inaccesible) o `null` si la tabla EXISTE (→ el 500 es un bug real).
+ */
+async function contactTableSkipReason(): Promise<string | null> {
+  if (!process.env.DATABASE_URL) {
+    return "500 en POST /api/public/contact y sin DATABASE_URL para verificar contact_messages (migración 0006 sin apply — ejecutar pnpm run db:migrate)";
+  }
+  return (await contactTableReady())
+    ? null
+    : "Migración 0006 sin apply (tabla contact_messages ausente o DB inaccesible) — ejecutar pnpm run db:migrate";
+}
 
 test("POST /api/public/contact → 400 con payload inválido", async () => {
   const response = await api.post("/api/public/contact", {
