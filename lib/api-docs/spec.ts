@@ -7,6 +7,10 @@ import {
   notificationsTags,
 } from './paths/notifications'
 import { notificationsSchemas } from './schemas/notifications'
+import { adminMediaPaths, adminMediaTags } from './paths/admin-media'
+import { mediaSchemas } from './schemas/media'
+import { adminContactsPaths, adminContactsTags } from './paths/admin-contacts'
+import { contactsSchemas } from './schemas/contacts'
 
 const spec = {
   openapi: '3.0.3',
@@ -206,6 +210,11 @@ const spec = {
           status: { type: 'string', enum: ['healthy', 'degraded', 'unhealthy'] },
           timestamp: { type: 'string', format: 'date-time' },
           uptime: { type: 'number' },
+          sha: {
+            type: 'string',
+            nullable: true,
+            description: 'SHA del commit desplegado — VERCEL_GIT_COMMIT_SHA; null en dev local',
+          },
         },
       },
       RegisterInput: {
@@ -286,11 +295,11 @@ const spec = {
 // en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
 const apiSpec = {
   ...spec,
-  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags],
-  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths },
+  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths },
   components: {
     ...spec.components,
-    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas },
+    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas },
   },
 }
 

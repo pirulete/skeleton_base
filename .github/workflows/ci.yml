@@ -1,15 +1,19 @@
 name: CI
-on: [push]
+on: [push, pull_request]
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # O7: cancelar solo en PRs (los pushes a main no deben matar un run post-merge en vuelo)
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
     runs-on: ubuntu-latest
     env:
-      NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET }}
+      # O1: fallback dummy para fork PRs (secrets.* resuelve a "" sin secrets;
+      # sin él, next build falla con NODE_ENV=production en auth.ts).
+      # Literal sin entropía → no enciende gitleaks; solo llega al Build.
+      NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET || 'ci-build-only-not-a-real-secret' }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +63,32 @@ jobs:
 
       - name: Build
         run: node scripts/validate-harness.js --build
+
+      # API tests con SQL real contra NeonDB. Solo PRs internos (los forks nunca
+      # reciben secrets) y sin el trigger de eventos externos de GitHub. Secrets
+      # SOLO a nivel de paso:
+      # DATABASE_URL no llega nunca al Build (convención de fases previas).
+      # O2: playwright directo (el gate --api del harness es warning + sin pipefail
+      # + timeout 120s → no bloquearía CI ni dejaría fallar la suite real).
+      - name: API tests (Playwright + SQL real)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_PREVIEW }}
+          NEXTAUTH_SECRET: ${{ secrets.NEXTAUTH_SECRET_PREVIEW || secrets.NEXTAUTH_SECRET }}
+          PLAYWRIGHT_BASE_URL: http://localhost:3000
+          PLAYWRIGHT_TEST_BASE_URL: http://localhost:3000
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$NEXTAUTH_SECRET" ]; then
+            echo "::warning::DATABASE_URL/NEXTAUTH_SECRET no configurados — API tests omitidos."
+            exit 0
+          fi
+          pnpm start &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/api/health > /dev/null; then echo "server ready ($i)"; break; fi
+            if [ "$i" = "60" ]; then echo "timeout esperando server"; exit 1; fi
+            sleep 2
+          done
+          npx playwright test tests/api/ --reporter=list
 
       # Loop Engineering (G2): deja el evidence.json/status.json del run como artifact
       # descargable para poder medir la eficiencia del inner loop (duración por gate).

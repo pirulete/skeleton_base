@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sql } from "drizzle-orm";
+import { resolveDeploySha } from "@/lib/health/deploy-sha";
 
 export const runtime = "nodejs";
 
@@ -12,6 +13,7 @@ export async function GET() {
         status: "healthy",
         timestamp: new Date().toISOString(),
         uptime: process.uptime(),
+        sha: resolveDeploySha(),
       },
       { status: 200 }
     );
@@ -21,6 +23,7 @@ export async function GET() {
       {
         status: "unhealthy",
         timestamp: new Date().toISOString(),
+        sha: resolveDeploySha(),
       },
       { status: 500 }
     );

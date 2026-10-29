@@ -1,0 +1,72 @@
+# E2E Preview Smoke — signal no bloqueante
+# Corre E2E públicos contra la URL de un preview deployment.
+# Dispatch-only (sin push a rama-preview: no existe en este repo).
+# URL vía input manual (workflow_dispatch) o var PREVIEW_URL del environment
+# `preview`. Sin URL resoluble → skip con warning (exit 0).
+# continue-on-error: true — no bloquea PRs ni releases (señal adicional).
+# Suites públicas: marketing-public + public-sitemap (los specs autenticados
+# requieren sesión → fuera de un smoke sin credenciales).
+# CHANGE_ID: 2026-10-29-ci-health-sha
+name: E2E Preview Smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview-url:
+        description: "URL del preview deployment (ej: https://xxx.vercel.app). Opcional si PREVIEW_URL está en el environment."
+        required: false
+        type: string
+
+concurrency:
+  group: e2e-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-smoke:
+    name: e2e-smoke
+    runs-on: ubuntu-latest
+    environment: preview
+    continue-on-error: true # no bloqueante (fase 2 puede ascenderlo a required)
+    env:
+      PREVIEW_URL: ${{ inputs.preview-url || vars.PREVIEW_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Install Playwright browsers (chromium)
+        run: npx playwright install --with-deps chromium
+
+      - name: Resolve preview URL
+        id: url
+        run: |
+          URL="${PREVIEW_URL%/}"
+          if [ -z "$URL" ]; then
+            echo "::warning::Sin URL de preview. Pásala como input 'preview-url' (workflow_dispatch) o configura la var PREVIEW_URL en el environment 'preview'."
+            echo "resolved=false" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "resolved=true"
+              echo "url=$URL"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run public smoke E2E against preview
+        if: steps.url.outputs.resolved == 'true'
+        run: npx playwright test tests/e2e/marketing-public.spec.ts tests/e2e/public-sitemap.spec.ts --reporter=list
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ steps.url.outputs.url }}
+          PLAYWRIGHT_TEST_BASE_URL: ${{ steps.url.outputs.url }}

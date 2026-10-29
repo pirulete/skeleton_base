@@ -1,0 +1,108 @@
+# Post-Deploy — push a main (producción)
+# Espera a que el deploy de Vercel sirva /api/health con sha == github.sha
+# (poll estricto: sin fallback a solo-200 — regresión del incidente 2026-10-26).
+# Environment `production` con SOLO vars (NEXT_PUBLIC_BASE_URL) — cero secrets.
+# O3: si la var no está configurada, el run queda verde con warning (habilitar
+# requiere deploy en Vercel + var en el environment `production`).
+# CHANGE_ID: 2026-10-29-ci-health-sha
+name: Post-Deploy Smoke
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: post-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  smoke-prod:
+    name: smoke-prod
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      NEXT_PUBLIC_BASE_URL: ${{ vars.NEXT_PUBLIC_BASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate NEXT_PUBLIC_BASE_URL
+        id: vars
+        run: |
+          if [ -z "$NEXT_PUBLIC_BASE_URL" ]; then
+            echo "::warning::NEXT_PUBLIC_BASE_URL no configurada (environment production) — post-deploy omitido. Habilitar tras deploy a Vercel."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Target: $NEXT_PUBLIC_BASE_URL (sha ${{ github.sha }})"
+            echo "skipped=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Poll hasta que el deploy NUEVO sirva /api/health con sha == github.sha
+      # (ESTRICTO — sin fallback; si la respuesta no trae sha, sigue esperando
+      # y falla ruidoso en el timeout. Con solo-200 el alias aceptaba el deploy
+      # ANTERIOR — incidente 2026-10-26. sha = VERCEL_GIT_COMMIT_SHA.
+      # Backoff exponencial (5s → 60s), timeout 10 min.)
+      - name: Wait for production deploy
+        if: steps.vars.outputs.skipped == 'false'
+        run: |
+          BASE="${NEXT_PUBLIC_BASE_URL%/}"
+          EXPECTED_SHA="${{ github.sha }}"
+          DEADLINE=$(( $(date +%s) + 600 ))
+          attempt=0
+          delay=5
+          ready() {
+            local body sha
+            body=$(curl -sf "$BASE/api/health") || return 1
+            sha=$(echo "$body" | jq -r '.sha // empty')
+            if [ -z "$sha" ]; then
+              echo "⏳ /api/health aún sin sha (deploy anterior en el alias, o VERCEL_GIT_COMMIT_SHA ausente) — esperando..."
+              return 1
+            fi
+            if [ "$sha" = "$EXPECTED_SHA" ]; then
+              echo "sha desplegado coincide: $sha"
+              return 0
+            fi
+            echo "deploy aún con sha $sha (esperado $EXPECTED_SHA) — esperando..."
+            return 1
+          }
+          until ready; do
+            attempt=$((attempt + 1))
+            if [ "$(date +%s)" -ge "$DEADLINE" ]; then
+              echo "Timeout (10 min) esperando que $BASE/api/health sirva sha=$EXPECTED_SHA tras $attempt intentos."
+              exit 1
+            fi
+            echo "attempt $attempt: not ready, retrying in ${delay}s..."
+            sleep "$delay"
+            if [ "$delay" -lt 60 ]; then
+              delay=$(( delay * 2 ))
+              if [ "$delay" -gt 60 ]; then delay=60; fi
+            fi
+          done
+          echo "production sirve el deploy de $EXPECTED_SHA en $BASE/api/health (intento $attempt)"
+
+      # pendiente: portar scripts/smoke.mjs de latampay (fuera de alcance Fase G)
+      # — el paso se activa solo cuando el script exista, sin editar este workflow.
+      - name: Smoke público
+        if: steps.vars.outputs.skipped == 'false' && hashFiles('scripts/smoke.mjs') != ''
+        run: |
+          node scripts/smoke.mjs \
+            --env prod \
+            --base-url "${NEXT_PUBLIC_BASE_URL%/}" \
+            --timeout 15000 \
+            --out "smoke-report-${{ github.sha }}.json"
+
+      - name: Upload smoke report
+        if: steps.vars.outputs.skipped == 'false' && hashFiles('scripts/smoke.mjs') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-report-${{ github.sha }}
+          path: smoke-report-*.json
+          if-no-files-found: warn
