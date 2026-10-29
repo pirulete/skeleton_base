@@ -269,6 +269,9 @@ export const marketingSchemas = {
         maxItems: 12,
         items: { type: 'object', required: ['label', 'href'], properties: { label: { type: 'string', maxLength: 60 }, href: { type: 'string' } } },
       },
+      contact_email: { type: 'string', maxLength: 200, description: 'Email de contacto público. "" = sin configurar (fallback literal).' },
+      gtm_id: { type: 'string', maxLength: 100, description: 'Google Tag Manager ID (GTM-XXXXXXX). "" = sin configurar (fallback env NEXT_PUBLIC_GTM_ID).' },
+      maintenance_mode: { type: 'boolean', description: 'Persiste el flag; la aplicación efectiva llega en v0.3.' },
     },
   },
 } as const

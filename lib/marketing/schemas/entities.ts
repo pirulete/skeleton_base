@@ -101,6 +101,12 @@ export const settingsSchema = z.object({
   logo: imageUrl.optional(),
   navLinks: z.array(navLinkSchema).max(12).default([]),
   footerLinks: z.array(navLinkSchema).max(12).default([]),
+  // Domain settings (Fase E): "" = sin configurar (el form admin envía strings vacíos).
+  contact_email: z
+    .union([z.literal(""), z.string().trim().email("Email inválido").max(200)])
+    .optional(),
+  gtm_id: z.string().trim().max(100).optional(),
+  maintenance_mode: z.boolean().optional(),
 });
 
 export const settingsKeySchema = z
