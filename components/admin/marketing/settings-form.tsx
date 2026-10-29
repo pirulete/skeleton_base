@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { parseAdminError, useAdminFetch } from "@/hooks/use-admin-fetch";
 
 type NavLink = { label: string; href: string };
@@ -20,9 +21,21 @@ type SettingsFormState = {
   logo: string;
   navLinks: NavLink[];
   footerLinks: NavLink[];
+  // Domain settings (Fase E) — snake_case = keys de marketing_settings (save() intacto).
+  contact_email: string;
+  gtm_id: string;
+  maintenance_mode: boolean;
 };
 
-const EMPTY: SettingsFormState = { siteName: "", logo: "", navLinks: [], footerLinks: [] };
+const EMPTY: SettingsFormState = {
+  siteName: "",
+  logo: "",
+  navLinks: [],
+  footerLinks: [],
+  contact_email: "",
+  gtm_id: "",
+  maintenance_mode: false,
+};
 
 export function SettingsForm() {
   const { data, loading, reload } = useAdminFetch<{ settings: Record<string, unknown> }>("/api/admin/marketing/settings");
@@ -39,6 +52,9 @@ export function SettingsForm() {
       logo: typeof s.logo === "string" ? s.logo : "",
       navLinks: Array.isArray(s.navLinks) ? (s.navLinks as NavLink[]) : [],
       footerLinks: Array.isArray(s.footerLinks) ? (s.footerLinks as NavLink[]) : [],
+      contact_email: typeof s.contact_email === "string" ? s.contact_email : "",
+      gtm_id: typeof s.gtm_id === "string" ? s.gtm_id : "",
+      maintenance_mode: s.maintenance_mode === true,
     });
   }
 
@@ -100,6 +116,44 @@ export function SettingsForm() {
               value={form.logo}
               onChange={(e) => setForm({ ...form, logo: e.target.value })}
               placeholder="https://…"
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Dominio y analítica</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="set-contact">Email de contacto</Label>
+            <Input
+              id="set-contact"
+              type="email"
+              value={form.contact_email}
+              onChange={(e) => setForm({ ...form, contact_email: e.target.value })}
+              placeholder="contacto@dominio.com"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="set-gtm">Google Tag Manager ID</Label>
+            <Input
+              id="set-gtm"
+              value={form.gtm_id}
+              onChange={(e) => setForm({ ...form, gtm_id: e.target.value })}
+              placeholder="GTM-XXXXXXX"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-md border p-3 md:col-span-2">
+            <div className="space-y-0.5">
+              <Label htmlFor="set-maintenance">Modo mantenimiento</Label>
+              <p className="text-xs text-muted-foreground">
+                El modo mantenimiento se activará en una versión posterior (v0.3).
+              </p>
+            </div>
+            <Switch
+              id="set-maintenance"
+              checked={form.maintenance_mode}
+              onCheckedChange={(checked) => setForm({ ...form, maintenance_mode: checked })}
             />
           </div>
         </CardContent>
