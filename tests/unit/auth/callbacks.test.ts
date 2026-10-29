@@ -189,6 +189,26 @@ describe("jwt callback — refresh (token.id presente)", () => {
     expect(mockRequiresTerms).not.toHaveBeenCalled();
   });
 
+  it("refresca token.role desde DB si el rol cambió (Fase B: roles extendidos)", async () => {
+    (db.query.users.findFirst as jest.Mock).mockResolvedValue({
+      id: "u1",
+      email: "a@b.cl",
+      firstName: "Ana",
+      lastName: "Pérez",
+      status: "ACTIVE",
+      role: "SUPER_ADMIN",
+      avatarUrl: null,
+    });
+    (db.query.sessions.findFirst as jest.Mock).mockResolvedValue({ id: "s1" });
+    mockRequiresTerms.mockResolvedValue(false);
+
+    const token: Record<string, unknown> = { id: "u1", role: "USER", sessionToken: "tok-1" };
+    const result = await jwtCallback({ token, user: undefined, account: null, profile: null, isNewUser: false });
+
+    // auth.ts líneas ~196-197: freshUser.role → token.role en cada request
+    expect(result.role).toBe("SUPER_ADMIN");
+  });
+
   it("freshUser null → requiresTermsAcceptance = false", async () => {
     (db.query.users.findFirst as jest.Mock).mockResolvedValue(null);
 
@@ -217,6 +237,8 @@ describe("session callback", () => {
 
     expect(result.user.avatarUrl).toBe("https://cdn.example.com/a.jpg");
     expect(result.user.requiresTermsAcceptance).toBe(true);
+    // auth.ts línea ~252: token.role → session.user.role (propagación al guard)
+    expect(result.user.role).toBe("USER");
   });
 
   it("defaults retrocompatibles: sin avatar ni flag → null y false", async () => {

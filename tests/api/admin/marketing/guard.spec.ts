@@ -1,6 +1,7 @@
 /**
  * Guard tests de la API admin del Marketing CMS.
- * 401: sin sesión. 403: sesión USER (no ADMIN).
+ * 401: sin sesión. 403: sesión USER (sin admin.access).
+ * 403 capability: sesión EDITOR en settings/revalidate (sin marketing.settings).
  * @group api
  */
 import { test, expect } from "@playwright/test";
@@ -92,6 +93,58 @@ test.describe("Guard admin marketing — 403 con sesión USER", () => {
     for (const ep of ENDPOINTS) {
       test(`${ep.method} ${ep.url} → 403`, async () => {
         const ctx = await createAuthedContext(USER_EMAIL, USER_PASSWORD);
+        try {
+          const res = await ctx.fetch(ep.url, {
+            method: ep.method,
+            data: ep.body,
+            headers: ep.body ? { "Content-Type": "application/json" } : undefined,
+          });
+          expect(res.status()).toBe(403);
+        } finally {
+          await ctx.dispose();
+        }
+      });
+    }
+  }
+});
+
+/**
+ * 403 capability: EDITOR tiene `marketing.content` pero NO `marketing.settings`.
+ * Cubre settings + revalidate (Fase B: guardAdmin(session, 'marketing.settings')).
+ * Requiere enum extendido (migración 0004) + call-sites capability (C3).
+ */
+const EDITOR_EMAIL = `guard-editor-${Date.now()}@test.local`;
+const EDITOR_PASSWORD = "TestPass123!";
+
+const SETTINGS_ENDPOINTS: Array<{
+  method: "GET" | "PATCH" | "POST";
+  url: string;
+  body?: unknown;
+}> = [
+  { method: "GET", url: "/api/admin/marketing/settings" },
+  { method: "PATCH", url: "/api/admin/marketing/settings", body: { settings: { siteName: "x" } } },
+  { method: "POST", url: "/api/admin/marketing/revalidate", body: { all: true } },
+];
+
+test.describe("Guard admin marketing — 403 con sesión EDITOR (capability marketing.settings)", () => {
+  if (!HAS_DB) {
+    test.skip("Requiere DATABASE_URL para crear sesión EDITOR (SQL real)", () => {});
+  } else {
+    test.beforeEach(async () => {
+      test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+    });
+
+    test.beforeAll(async () => {
+      await createUser({ role: "EDITOR", email: EDITOR_EMAIL, password: EDITOR_PASSWORD });
+    });
+
+    test.afterAll(async () => {
+      await deleteUserByEmail(EDITOR_EMAIL);
+    });
+
+    for (const ep of SETTINGS_ENDPOINTS) {
+      test(`${ep.method} ${ep.url} → 403 (EDITOR sin marketing.settings)`, async () => {
+        const ctx = await createAuthedContext(EDITOR_EMAIL, EDITOR_PASSWORD);
         try {
           const res = await ctx.fetch(ep.url, {
             method: ep.method,

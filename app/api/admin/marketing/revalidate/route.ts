@@ -27,7 +27,7 @@ function isValidRevalidateTag(tag: string): boolean {
 export async function POST(request: NextRequest) {
   try {
     const session = await auth();
-    const guardError = guardAdmin(session);
+    const guardError = guardAdmin(session, "marketing.settings");
     if (guardError) return guardError;
 
     const body = await request.json();

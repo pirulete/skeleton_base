@@ -28,7 +28,7 @@ function hasVapidKeys(): boolean {
 export async function GET(_request: NextRequest) {
   try {
     const session = await auth();
-    const guardError = guardAdmin(session);
+    const guardError = guardAdmin(session, "notifications.manage");
     if (guardError) return guardError;
 
     const [storedPush, storedInbox] = await Promise.all([
@@ -57,7 +57,7 @@ export async function GET(_request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const session = await auth();
-    const guardError = guardAdmin(session);
+    const guardError = guardAdmin(session, "notifications.manage");
     if (guardError) return guardError;
 
     const body = await request.json();

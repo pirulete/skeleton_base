@@ -1,15 +1,28 @@
 /**
  * Protected Routes Configuration
  *
- * Define qué guard usa cada endpoint y qué estados de usuario admite.
+ * Define qué guard + capacidad usa cada endpoint y qué estados de usuario admite.
  * REFERENCIA para implementación de route handlers — no es un middleware automático.
+ *
+ * FUENTE ÚNICA DE VERDAD: `lib/auth/role-utils.ts` (matriz rol→capacidad).
+ * Ningún handler debe comparar `role === '...'` directamente.
  *
  * Estados de usuario: TEMPORARY, ACTIVE, LOCKED
  * Principio: NUNCA permitir LOCKED. TEMPORARY solo si explícitamente declarado.
  *
- * Guards disponibles:
- *   - guardUser(session)    → 401 si no autenticado
- *   - guardAdmin(session)   → 401/403 si no ADMIN+ACTIVE
+ * Capacidades (role-utils):
+ *   admin.access         → SUPER_ADMIN | ADMIN | EDITOR
+ *   marketing.content    → SUPER_ADMIN | ADMIN | EDITOR
+ *   marketing.settings   → SUPER_ADMIN | ADMIN
+ *   notifications.manage → SUPER_ADMIN | ADMIN
+ *   users.manage         → SUPER_ADMIN
+ *   audit.view           → SUPER_ADMIN
+ *
+ * Guards disponibles (lib/auth/admin-guard.ts):
+ *   - guardUser(session)                  → 401 / 403 LOCKED (TEMPORARY y ACTIVE)
+ *   - guardAdmin(session, capability?)    → 401/403; 2º param opcional default 'admin.access'
+ *   - validateUser()                      → página `(app)`
+ *   - validateAdmin(capability?)          → página /admin (default 'admin.access')
  */
 
 export const routeProtection = {
@@ -25,183 +38,228 @@ export const routeProtection = {
     description: 'Actualiza el perfil propio',
   },
 
-  // ─── ADMIN ──────────────────────────────────────────────────────
+  // ─── ADMIN USERS (solo SUPER_ADMIN — referencia, Fase C) ────────
   'GET /api/admin/users': {
     guard: 'guardAdmin',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN'],
     description: 'Lista usuarios',
   },
   'POST /api/admin/users': {
     guard: 'guardAdmin',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN'],
     description: 'Crea usuario',
     audit: 'auditCreate(user)',
   },
 
-  // ─── ADMIN MARKETING (CMS) ─────────────────────────────────────
+  // ─── ADMIN MARKETING (CMS) — contenido: los 3 roles ─────────────
   'GET /api/admin/marketing/pages': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Lista páginas de marketing (todos los status)',
   },
   'POST /api/admin/marketing/pages': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Crea página de marketing',
     audit: 'auditCreate(marketing_page)',
   },
   'GET /api/admin/marketing/pages/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Lee página + secciones (incluye draft)',
   },
   'PATCH /api/admin/marketing/pages/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Actualiza página (slug/título/status)',
     audit: 'auditUpdate(marketing_page)',
   },
   'DELETE /api/admin/marketing/pages/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Elimina página',
     audit: 'auditDelete(marketing_page)',
   },
   'POST /api/admin/marketing/pages/[id]/sections': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Crea sección en página',
     audit: 'auditCreate(marketing_section)',
   },
   'PATCH /api/admin/marketing/pages/[id]/sections/[sectionId]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Actualiza sección (blockType/config)',
     audit: 'auditUpdate(marketing_section)',
   },
   'DELETE /api/admin/marketing/pages/[id]/sections/[sectionId]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Elimina sección',
     audit: 'auditDelete(marketing_section)',
   },
   'PUT /api/admin/marketing/pages/[id]/sections/reorder': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Reordena secciones de página',
     audit: 'auditUpdate(marketing_page, sortOrders)',
   },
   'GET /api/admin/marketing/blog': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Lista posts (todos los status)',
   },
   'POST /api/admin/marketing/blog': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Crea post',
     audit: 'auditCreate(marketing_post)',
   },
   'PATCH /api/admin/marketing/blog/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Actualiza post (incluye publish/unpublish)',
     audit: 'auditUpdate(marketing_post)',
   },
   'DELETE /api/admin/marketing/blog/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Elimina post',
     audit: 'auditDelete(marketing_post)',
   },
   'GET /api/admin/marketing/products': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Lista productos (todos los status)',
   },
   'POST /api/admin/marketing/products': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Crea producto',
     audit: 'auditCreate(marketing_product)',
   },
   'PATCH /api/admin/marketing/products/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Actualiza producto',
     audit: 'auditUpdate(marketing_product)',
   },
   'DELETE /api/admin/marketing/products/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Elimina producto',
     audit: 'auditDelete(marketing_product)',
   },
   'GET /api/admin/marketing/categories': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Lista categorías con productCount',
   },
   'POST /api/admin/marketing/categories': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Crea categoría',
     audit: 'auditCreate(marketing_category)',
   },
   'PATCH /api/admin/marketing/categories/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Actualiza categoría',
     audit: 'auditUpdate(marketing_category)',
   },
   'DELETE /api/admin/marketing/categories/[id]': {
     guard: 'guardAdmin',
+    capability: 'marketing.content',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Elimina categoría (FK SET NULL)',
     audit: 'auditDelete(marketing_category)',
   },
+
+  // ─── ADMIN MARKETING (CMS) — configuración: SUPER_ADMIN | ADMIN ──
   'GET /api/admin/marketing/settings': {
     guard: 'guardAdmin',
+    capability: 'marketing.settings',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Lee settings globales',
   },
   'PATCH /api/admin/marketing/settings': {
     guard: 'guardAdmin',
+    capability: 'marketing.settings',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Upsert settings (siteName/nav/footer)',
     audit: 'auditUpdate(marketing_setting) por key',
   },
   'POST /api/admin/marketing/revalidate': {
     guard: 'guardAdmin',
+    capability: 'marketing.settings',
     allowedStatuses: ['ACTIVE'],
-    roles: ['ADMIN'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Invalidación manual de tags de caché',
     audit: 'auditAdminAction(REVALIDATE)',
+  },
+
+  // ─── ADMIN NOTIFICATIONS — configuración: SUPER_ADMIN | ADMIN ────
+  'GET /api/admin/notifications/settings': {
+    guard: 'guardAdmin',
+    capability: 'notifications.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Lee settings globales de notificaciones',
+  },
+  'PUT /api/admin/notifications/settings': {
+    guard: 'guardAdmin',
+    capability: 'notifications.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Actualiza settings globales de notificaciones',
+    audit: 'auditUpdate(notification_settings)',
   },
 } as const
 

@@ -16,7 +16,7 @@ export const runtime = "nodejs";
 export async function GET(_request: NextRequest) {
   try {
     const session = await auth();
-    const guardError = guardAdmin(session);
+    const guardError = guardAdmin(session, "marketing.settings");
     if (guardError) return guardError;
 
     const settings = await getSettingsMap();
@@ -35,7 +35,7 @@ export async function GET(_request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   try {
     const session = await auth();
-    const guardError = guardAdmin(session);
+    const guardError = guardAdmin(session, "marketing.settings");
     if (guardError) return guardError;
 
     const body = await request.json();

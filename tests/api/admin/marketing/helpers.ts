@@ -1,7 +1,7 @@
 /**
  * Helpers para API tests admin del Marketing CMS.
  * Requiere DATABASE_URL (NeonDB) y un servidor en PLAYWRIGHT_BASE_URL (default localhost:3000).
- * - createUser/deleteUser: SQL real (bcrypt + pg) para crear sesiones ADMIN/USER.
+ * - createUser/deleteUser: SQL real (bcrypt + pg) para crear sesiones con cualquier rol del enum (USER/ADMIN/EDITOR/SUPER_ADMIN).
  * - signIn: flujo NextAuth (csrf + callback credentials) para obtener cookie de sesión.
  * - cleanupMarketing: borra filas de marketing con prefijo de slug (hermético por test).
  */
@@ -29,7 +29,7 @@ export function getPool(): Pool {
   });
 }
 
-export async function createUser(opts: { role: "USER" | "ADMIN"; email: string; password: string }) {
+export async function createUser(opts: { role: "USER" | "ADMIN" | "EDITOR" | "SUPER_ADMIN"; email: string; password: string }) {
   const pool = getPool();
   const hash = await bcrypt.hash(opts.password, 10);
   await pool.query(
@@ -90,4 +90,29 @@ export async function uuid(): Promise<string> {
   const pool = getPool();
   const { rows } = await pool.query("SELECT gen_random_uuid() AS id");
   return rows[0].id as string;
+}
+
+let serverProbe: Promise<boolean> | null = null;
+
+/** Probe memoizado del servidor en BASE_URL (skip ambiental cuando responde false). */
+export function serverUp(): Promise<boolean> {
+  if (!serverProbe) {
+    serverProbe = fetch(`${BASE_URL}/api/auth/csrf`, { signal: AbortSignal.timeout(2500) })
+      .then((res) => res.ok)
+      .catch(() => false);
+  }
+  return serverProbe;
+}
+
+/** True si la migración 0006 está apply (contact_messages existe con columna status). */
+export async function contactTableReady(): Promise<boolean> {
+  try {
+    const { rows } = await getPool().query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_name = 'contact_messages' AND column_name = 'status'`
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
 }
