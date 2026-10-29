@@ -221,6 +221,31 @@ describe("entidades", () => {
     ).toBe(false);
   });
 
+  it("settingsSchema acepta las 3 domain settings (O1: contact_email vacío = unset)", () => {
+    // Form admin: save() envía el estado completo con strings vacíos → NO debe fallar.
+    expect(
+      settingsSchema.safeParse({
+        contact_email: "",
+        gtm_id: "",
+        maintenance_mode: false,
+      }).success
+    ).toBe(true);
+    expect(
+      settingsSchema.safeParse({
+        contact_email: "ops@acme.dev",
+        gtm_id: "GTM-ABC123",
+        maintenance_mode: true,
+      }).success
+    ).toBe(true);
+    // Email malformado → 400; gtm_id fuera de límite → 400; tipo incorrecto → 400.
+    expect(settingsSchema.safeParse({ contact_email: "no-es-email" }).success).toBe(false);
+    expect(settingsSchema.safeParse({ gtm_id: "G".repeat(101) }).success).toBe(false);
+    expect(settingsSchema.safeParse({ maintenance_mode: "true" }).success).toBe(false);
+    // .partial() (PATCH) sigue filtrando keys no declaradas (R3).
+    const partial = settingsSchema.partial().parse({ unknown_key: "x" });
+    expect(partial).toEqual({});
+  });
+
   it("contactSchema valida y aplica límites de tamaño", () => {
     expect(contactSchema.safeParse({ name: "Ana", email: "ana@x.com", message: "Hola" }).success).toBe(true);
     expect(contactSchema.safeParse({ name: "Ana", email: "no-email", message: "Hola" }).success).toBe(false);
