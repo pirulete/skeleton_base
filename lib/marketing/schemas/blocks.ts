@@ -1,5 +1,5 @@
 /**
- * Schemas Zod de los 10 block types del Marketing CMS.
+ * Schemas Zod de los block types del Marketing CMS.
  * Cada block type valida su config jsonb antes de guardarse (API admin)
  * y antes de renderizarse (block-renderer).
  *
