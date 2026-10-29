@@ -57,8 +57,11 @@ export function buildSitemap(baseUrl: string, data: SitemapData): MetadataRoute.
 /** Directivas de rastreo (AC2): público abierto, back-office y API bloqueados. */
 export function buildRobots(baseUrl: string): MetadataRoute.Robots {
   return {
-    allow: "/",
-    disallow: ["/admin", "/api", "/dashboard", "/settings"],
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: ["/admin", "/api", "/dashboard", "/settings"],
+    },
     sitemap: `${baseUrl}/sitemap.xml`,
   };
 }

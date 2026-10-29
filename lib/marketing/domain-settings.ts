@@ -43,7 +43,7 @@ export type PublicDomainSettings = {
 
 /** Lee las 3 keys desde la caché de settings; nunca throw (AC3). */
 export async function getPublicDomainSettings(): Promise<PublicDomainSettings> {
-  let settings: Record<string, unknown> = {};
+  let settings: Record<string, unknown>;
   try {
     settings = await getCachedSettings();
   } catch {
