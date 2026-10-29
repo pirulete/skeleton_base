@@ -1,7 +1,9 @@
 import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, boolean, pgEnum, index, uniqueIndex } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
-export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN']);
+// Nota: 'SUPER_ADMIN' y 'EDITOR' se agregaron al FINAL para que drizzle-kit
+// emita solo ALTER TYPE ... ADD VALUE (orden del enum estable) sin retype.
+export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN', 'SUPER_ADMIN', 'EDITOR']);
 
 export const marketingStatusEnum = pgEnum('marketing_status', ['draft', 'published']);
 
@@ -377,3 +379,52 @@ export type PushClickEvent = typeof pushClickEvents.$inferSelect;
 export type NewPushClickEvent = typeof pushClickEvents.$inferInsert;
 export type NotificationPreference = typeof notificationPreferences.$inferSelect;
 export type NewNotificationPreference = typeof notificationPreferences.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Media Library (v0.2 — media-library): metadatos de archivos en Vercel Blob
+// ---------------------------------------------------------------------------
+
+// uploadedBy con onDelete set null: el usuario puede borrarse sin borrar el
+// archivo (y prepara FKs futuras Fase D: photoFileId/logoFileId pattern).
+export const uploadedFiles = pgTable("uploaded_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  filename: varchar("filename", { length: 255 }).notNull(),        // pathname blob (legible)
+  originalName: varchar("original_name", { length: 255 }).notNull(), // nombre crudo del cliente
+  mimeType: varchar("mime_type", { length: 100 }).notNull(),
+  sizeBytes: integer("size_bytes").notNull(),
+  storagePath: varchar("storage_path", { length: 500 }),           // blob.pathname
+  blobUrl: varchar("blob_url", { length: 500 }),                   // blob.url (único por random-suffix)
+  uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("uploaded_files_uploaded_by_idx").on(table.uploadedBy),
+  index("uploaded_files_created_at_idx").on(table.createdAt),      // orden del listado
+]);
+
+export type UploadedFile = typeof uploadedFiles.$inferSelect;
+export type NewUploadedFile = typeof uploadedFiles.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Contactos (v0.2 — contactos-persistidos): bandeja admin de mensajes
+// ---------------------------------------------------------------------------
+
+// Sin FK a users (visitantes anónimos); sin ip/userAgent (queda en audit_logs del CREATE).
+export const contactStatusEnum = pgEnum('contact_status', ['new', 'contacted', 'closed']);
+export type ContactStatus = (typeof contactStatusEnum.enumValues)[number];
+
+export const contactMessages = pgTable("contact_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: varchar("name", { length: 200 }).notNull(),
+  email: varchar("email", { length: 255 }).notNull(),
+  message: text("message").notNull(),
+  status: contactStatusEnum("status").notNull().default('new'),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("contact_messages_status_created_idx").on(table.status, table.createdAt), // bandeja filtrable + orden recientes
+]);
+
+export type ContactMessage = typeof contactMessages.$inferSelect;
+export type NewContactMessage = typeof contactMessages.$inferInsert;
