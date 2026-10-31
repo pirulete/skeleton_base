@@ -15,6 +15,7 @@
  *   marketing.content    → SUPER_ADMIN | ADMIN | EDITOR
  *   marketing.settings   → SUPER_ADMIN | ADMIN
  *   notifications.manage → SUPER_ADMIN | ADMIN
+ *   galleries.manage     → SUPER_ADMIN | ADMIN
  *   users.manage         → SUPER_ADMIN
  *   audit.view           → SUPER_ADMIN
  *
@@ -260,6 +261,77 @@ export const routeProtection = {
     roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Actualiza settings globales de notificaciones',
     audit: 'auditUpdate(notification_settings)',
+  },
+
+  // ─── ADMIN GALLERIES — SUPER_ADMIN | ADMIN (Fase H) ─────────────
+  'GET /api/admin/galleries': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Lista galerías (limit/offset/search)',
+  },
+  'POST /api/admin/galleries': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Crea galería (409 key duplicada)',
+    audit: 'auditCreate(gallery)',
+  },
+  'GET /api/admin/galleries/[id]': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Lee galería + imágenes ordenadas',
+  },
+  'PATCH /api/admin/galleries/[id]': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Actualiza galería (name/description; key inmutable)',
+    audit: 'auditUpdate(gallery)',
+  },
+  'DELETE /api/admin/galleries/[id]': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Elimina galería (cascade DB + blob cleanup best-effort)',
+    audit: 'auditDelete(gallery)',
+  },
+  'POST /api/admin/galleries/[id]/images': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Añade imagen (multipart file XOR url; tope 20)',
+    audit: 'auditCreate(gallery_image)',
+  },
+  'PATCH /api/admin/galleries/[id]/images/[imageId]': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Actualiza imagen (alt/isActive/sortOrder)',
+    audit: 'auditUpdate(gallery_image)',
+  },
+  'DELETE /api/admin/galleries/[id]/images/[imageId]': {
+    guard: 'guardAdmin',
+    capability: 'galleries.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Elimina imagen (blobDelete de URLs own → 502, fila intacta)',
+    audit: 'auditDelete(gallery_image)',
+  },
+
+  // ─── PUBLIC GALLERIES (sin auth — lectura cacheada) ─────────────
+  'GET /api/public/galleries/[key]': {
+    guard: 'public',
+    allowedStatuses: [],
+    description: 'Galería pública por key (solo isActive; 404 si key desconocida; sin rate limit — GET cacheado, D6)',
   },
 } as const
 

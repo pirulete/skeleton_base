@@ -20,7 +20,7 @@ node scripts/init-project.mjs --name mi-app --domain-block profiles --target ../
 | Tabla `domain_profiles` + valor `'profile_grid'` en el enum | `lib/db/schema.ts` (ops de `anchors.json`) |
 | Schema Zod `profileGridSchema` + entrada en `BLOCK_TYPE_REGISTRY` | `lib/marketing/schemas/blocks.ts` |
 | Preview client en `BLOCKS` (admin) | `components/marketing/blocks/profile-grid-preview.tsx` |
-| Dispatcher server `SectionBlock` + `DOMAIN_BLOCKS` | `components/marketing/section-block.tsx` (parchea `app/(public)/page.tsx` y `app/(public)/[slug]/page.tsx`) |
+| Dispatcher server `SectionBlock` + `DOMAIN_BLOCKS` | `components/marketing/section-block.tsx` (ya existe en el skeleton con `gallery`; el op `domain-blocks-registry` inyecta la entrada `profile_grid` — **sin copy**: 13 replace ops + 1 append, 8 copies) |
 | Block server `ProfileGridBlock` | `components/marketing/blocks/profile-grid.tsx` |
 | Query + caché (`domain:profiles`, `safe()` → `[]`) | `lib/marketing/domain-cache.ts` |
 | Form en el selector del admin | `components/admin/marketing/section-type-forms/profile-grid-form.tsx` |
@@ -55,6 +55,10 @@ es `anchors.json`; los nombres a renombrar):
 
 ## Notas
 
+- `anchors.json` es la fuente única: **13 ops replace/replaceAll + 1 append +
+  8 copies** (las 4 ops de páginas se eliminaron en la Fase H — las páginas ya
+  usan `SectionBlock` — y el copy de `section-block.tsx` se reemplazó por el op
+  `domain-blocks-registry`, que inyecta import + entrada en `DOMAIN_BLOCKS`).
 - `.validation/injected` se marca en el clon tras inyectar: el drift guard del
   skeleton (`tests/unit/blueprint-domain-blocks.test.ts`) se salta las
   aserciones de "baseline limpio" ahí.

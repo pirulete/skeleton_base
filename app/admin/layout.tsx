@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Image as ImageIcon, Layers, Mail } from "lucide-react"
+import { Image as ImageIcon, Images, Layers, Mail } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
 
 export default async function AdminLayout({
@@ -28,6 +28,13 @@ export default async function AdminLayout({
             >
               <ImageIcon className="h-4 w-4" aria-hidden />
               Media
+            </Link>
+            <Link
+              href="/admin/galleries"
+              className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Images className="h-4 w-4" aria-hidden />
+              Galerías
             </Link>
             <Link
               href="/admin/contacts"

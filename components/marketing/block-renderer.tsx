@@ -13,6 +13,7 @@ import { ContactFormBlock } from "./blocks/contact-form"
 import { StatsBlock } from "./blocks/stats"
 import { ProductGridBlock } from "./blocks/product-grid"
 import { BlogListBlock } from "./blocks/blog-list"
+import { GalleryPreview } from "./blocks/gallery-preview"
 
 type BlockComponent = (props: { config: never; className?: string }) => ReactNode | Promise<ReactNode>
 
@@ -27,6 +28,7 @@ const BLOCKS: Record<string, BlockComponent> = {
   stats: StatsBlock,
   product_grid: ProductGridBlock,
   blog_list: BlogListBlock,
+  gallery: GalleryPreview,
 }
 
 export function BlockRenderer({

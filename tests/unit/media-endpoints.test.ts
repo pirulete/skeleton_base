@@ -12,6 +12,7 @@ jest.mock("@/lib/db/queries/files", () => ({
   deleteFile: jest.fn(),
 }));
 jest.mock("@/lib/blob/client", () => ({
+  ...jest.requireActual("@/lib/blob/client"),
   isBlobConfigured: jest.fn(),
   blobPut: jest.fn(),
   blobDelete: jest.fn(),

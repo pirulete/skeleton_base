@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 
 import { getCachedPage } from "@/lib/marketing/cache"
 import { isReservedSlug } from "@/lib/marketing/reserved-slugs"
-import { BlockRenderer } from "@/components/marketing/block-renderer"
+import { SectionBlock } from "@/components/marketing/section-block"
 
 export const dynamic = "force-dynamic"
 
@@ -35,7 +35,7 @@ export default async function DynamicPage({ params }: Params) {
   return (
     <div>
       {data.sections.map((section) => (
-        <BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />
+        <SectionBlock key={section.id} blockType={section.blockType} config={section.config} />
       ))}
     </div>
   )

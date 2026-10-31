@@ -46,6 +46,7 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 | `notifications.manage` | ✅ | ✅ | ❌ | ❌ |
 | `media.manage` (declarada) | ✅ | ✅ | ❌ | ❌ |
 | `contacts.view` (declarada) | ✅ | ✅ | ❌ | ❌ |
+| `galleries.manage` (Fase H) | ✅ | ✅ | ❌ | ❌ |
 | `users.manage` (Fase C) | ✅ | ❌ | ❌ | ❌ |
 | `audit.view` (Fase C) | ✅ | ❌ | ❌ | ❌ |
 
@@ -59,32 +60,35 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
   - `app/admin/marketing/` — CMS de marketing (pages, blog, products, categories, settings)
   - `app/admin/media/` — media library (`page.tsx` con guard `media.manage` + estado degradado)
   - `app/admin/contacts/` — bandeja de contactos (`page.tsx` con guard `contacts.view` + banner degradado si falta la tabla)
+  - `app/admin/galleries/` — galerías del CMS (`page.tsx` con guard `galleries.manage` + panel `?g={id}`)
 - `app/api/` — route handlers
   - `app/api/auth/` — endpoints de autenticación
   - `app/api/user/` — endpoints del usuario autenticado
     - `app/api/user/push/` — push subscriptions Web Push/VAPID (vapid-key, subscription, click)
     - `app/api/user/notifications/` — inbox (listado paginado, mark-read, soft-delete, unread-count, preferencias)
-  - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit y persistencia en `contact_messages`)
+  - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit y persistencia en `contact_messages` + `galleries/[key]` galería cacheada)
   - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
     - `app/api/admin/marketing/` — CRUD del CMS (pages, sections, blog, products, categories, settings, revalidate)
     - `app/api/admin/notifications/` — settings globales de notificaciones (pushEnabled/inboxEnabled)
     - `app/api/admin/media/` — media library (GET list + POST upload, DELETE `[id]`; guard `media.manage`)
     - `app/api/admin/contacts/` — bandeja de contactos (GET list paginado + PATCH `[id]` triage; guard `contacts.view`)
+    - `app/api/admin/galleries/` — galerías del CMS (GET/POST list-create, GET/PATCH/DELETE `[id]`, POST `images`, PATCH/DELETE `images/[imageId]`; guard `galleries.manage`)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
-  - `components/marketing/` — render público del CMS: `blocks/` (10 block types), `block-renderer.tsx`, `block-states.tsx`, `post-content.tsx`
+  - `components/marketing/` — render público del CMS: `blocks/` (11 block types), `block-renderer.tsx`, `section-block.tsx` (dispatcher `DOMAIN_BLOCKS`), `block-states.tsx`, `post-content.tsx`
   - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
   - `components/notifications/` — infraestructura push/inbox client: `service-worker-registrar.tsx` (registra `/sw.js`), `push-soft-prompt.tsx`, `preference-toggles.tsx`, `notification-badge.tsx`, `notification-dropdown.tsx`, `notification-item.tsx`, `notification-filters.tsx`, `empty-state.tsx`
   - `components/admin/marketing/` — editor admin del CMS (Stack Builder, forms, listados)
   - `components/admin/media/` — media library (`media-grid.tsx` browse/borrar/copy-URL + `upload-dialog.tsx`)
   - `components/admin/contacts/` — bandeja de contactos (`contacts-table.tsx` filtro/paginación + `contact-detail-dialog.tsx` triage + `contact-status-badge.tsx`)
+  - `components/admin/galleries/` — galerías del CMS (`gallery-list.tsx` tabla/create/delete + `gallery-panel.tsx` detalle de imágenes + `gallery-upload-dialog.tsx` file XOR url)
   - `components/preview/` — mockups efímeros (se eliminan al implementar)
 - `hooks/` — hooks custom
   - `hooks/use-push-subscription.ts` — suscripción Web Push (VAPID, PushManager, pushsubscriptionchange)
   - `hooks/use-notifications.ts` — inbox client (lista paginada, unread polling 30s, mark-read, soft-delete, preferencias)
 - `public/` — assets estáticos; `public/sw.js` es el Service Worker de push (estático, sin build)
 - `lib/` — lógica de negocio
-  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`, `queries/contacts.ts`)
+  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`, `queries/contacts.ts`, `queries/galleries.ts`)
   - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder
   - `lib/notifications/` — motor de notificaciones: `engine.ts` (inbox-first + dedup por groupId + dispatch), `events.ts` (tipos de evento), `priority.ts` (P1-P3 + TYPE_ICONS), `triggers.ts` (ejemplos: `account.welcome`, `account.email_verified`)
   - `lib/push/` — infraestructura Web Push: `sender.ts` (web-push + VAPID, manejo 404/410 → revoke), `preferences.ts` (canal/categoría), `push-log.ts` (log de envíos)
@@ -98,13 +102,14 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
   - `lib/validations/notifications.ts` — schemas Zod para endpoints de notificaciones
   - `lib/validations/media.ts` — schemas Zod de media (4 MB, allowlist MIME sin SVG, list query)
   - `lib/validations/contacts.ts` — schemas Zod de contactos (triage PATCH ≥1 campo, list query limit/offset/status)
+  - `lib/validations/galleries.ts` — schemas Zod de galerías (key slug, create/update ≥1 campo, XOR file/url con host `*.vercel-storage.com`, tope 20 imágenes; reusa allowlist/MAX de media)
 
 ### Caché del CMS de Marketing
 - Las queries Drizzle (`lib/db/queries/marketing/*`) son puras y NO cachean.
-- La caché vive en `lib/marketing/cache.ts`: `unstable_cache` con tags (`pages:${slug}`, `pages:all`, `posts`, `products`, `settings`, `navigation`) y TTL fallback 300s.
+- La caché vive en `lib/marketing/cache.ts`: `unstable_cache` con tags (`pages:${slug}`, `pages:all`, `posts`, `products`, `settings`, `navigation`, `galleries:all`, `galleries:${key}`) y TTL fallback 300s.
 - Toda mutación admin revalida los tags de la entidad afectada vía `revalidateTag` (helper `invalidateForEntity`); invalidación manual: `POST /api/admin/marketing/revalidate`.
 - Slugs reservados para `/[slug]`: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings).
-- Esquema de DB: enums `marketing_status` (draft/published) y `marketing_block_type` (10 block types); tablas `marketing_pages`, `marketing_sections` (FK page cascade, índice page_id+sort_order), `marketing_posts`, `marketing_products` (FK categoría set null, índice category_id, `price` numeric → string en pg), `marketing_categories`, `marketing_settings` (PK key). Migración baseline: `drizzle/0000_*.sql`.
+- Esquema de DB: enums `marketing_status` (draft/published) y `marketing_block_type` (11 block types — el undécimo es `gallery`, Fase H); tablas `marketing_pages`, `marketing_sections` (FK page cascade, índice page_id+sort_order), `marketing_posts`, `marketing_products` (FK categoría set null, índice category_id, `price` numeric → string en pg), `marketing_categories`, `marketing_settings` (PK key). Migración baseline: `drizzle/0000_*.sql`.
 
 ### SEO Técnico + Domain Settings (Fase E)
 
@@ -142,6 +147,19 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 - **Endpoints**: `POST /api/public/contact` persiste en `contact_messages` + audit CREATE con actor nulo (best-effort: audit falla → 200 igual; INSERT falla → 500 genérico, rate limit intacto), retrocompat `{ok:true}`; `GET /api/admin/contacts` (200 `{contacts,total}` / 400), `PATCH /api/admin/contacts/[id]` (200 / 400 ≥1 campo / 404) — guard `guardAdmin(session, 'contacts.view')` (EDITOR excluido) + audit UPDATE (entity `contact_message`, action `contact_status_changed`). **Sin DELETE** (historial por diseño).
 - **UI**: `/admin/contacts` (server component `validateAdmin('contacts.view')` → EDITOR recibe redirect a `/dashboard`); tabla con filtro por status, paginación offset y modal de triage (Sonner); banner "Migración pendiente" si la tabla no existe (degradado O4, sin 500).
 - **Docs**: entries en `lib/api-docs/paths/admin-contacts.ts` + `lib/api-docs/schemas/contacts.ts` (compose en `spec.ts`); `lib/api-docs/paths/public-marketing.ts` actualizado (persistencia + 500).
+
+### Galerías (Fase H)
+
+- **Tablas DB**: `galleries` (id uuid, `key` varchar(100) unique, `name` ≤200, `description` text nullable, createdAt, updatedAt) + `gallery_images` (id, `galleryId` FK→galleries `cascade`, `url` ≤500, `alt` ≤300 default `''`, `sortOrder` int default 0, `isActive` bool default true, createdAt; índices único `galleryId+url` y `galleryId+sortOrder`). Enum `marketing_block_type` += `'gallery'` (al final → 11 values). Migración `drizzle/0007_tiny_mercury.sql` **pendiente de apply** (convención Fase B: sin DATABASE_URL); verificar columnas en `information_schema.columns` tras `pnpm run db:migrate`.
+- **Capability**: `galleries.manage` (SUPER_ADMIN/ADMIN) — fuente única `lib/auth/role-utils.ts`; guard parametrizado `guardAdmin(session, 'galleries.manage')` / `validateAdmin('galleries.manage')`.
+- **Queries**: `lib/db/queries/galleries.ts` — 12 funciones puras (create/list/get/update/delete galleries + images con conteos `imageCount`/`activeImageCount`, `nextSortOrder`), patrón `queries/files.ts`.
+- **Validations**: `lib/validations/galleries.ts` — `GALLERY_KEY_REGEX` (slug inmutable), `GALLERY_MAX_IMAGES=20`, `galleryCreateSchema`/`galleryUpdateSchema` (≥1 campo), `galleryImageUpdateSchema`, `galleryImageUrlSchema` (https + host `*.vercel-storage.com`), re-export de `MAX_MEDIA_BYTES`/`MEDIA_MIME_ALLOWLIST` de media.
+- **Endpoints admin**: `GET/POST /api/admin/galleries` (200 `{galleries,total}` / 201 / 400 / 409 key), `GET/PATCH/DELETE /api/admin/galleries/[id]` (DELETE con blob cleanup best-effort solo de URLs con `/galleries/` — D10), `POST .../images` (multipart file XOR url; 409 unique, 413 >4 MB, 502 blob, 503 sin token, rollback blob↔DB), `PATCH/DELETE .../images/[imageId]` (502 si blob propio falla) — guard `galleries.manage` + audit (`gallery`/`gallery_image`) + `revalidateMarketing(invalidateForEntity("gallery", key))` en cada mutación.
+- **Endpoint público**: `GET /api/public/galleries/[key]` con `getCachedGallery` + `PUBLIC_CACHE_HEADERS` (sin auth ni rate limit — D6); 200 con solo imágenes activas, `images: []` si no hay activas, 404 key desconocida.
+- **Cache**: `galleryTag(key)` = `galleries:${key}` + `CACHE_TAGS.galleriesAll` + entidad `"gallery"` en `invalidateForEntity` (`lib/marketing/cache.ts`).
+- **UI**: `/admin/galleries` (server component `validateAdmin('galleries.manage')` → EDITOR/USER redirect); `gallery-list.tsx` (tabla + search + paginación + create dialog + delete confirm Sonner, selección via `?g={id}`), `gallery-panel.tsx` (rename/descripción, grid de imágenes con alt, toggle `isActive`, reorder ↑↓ = 2 PATCH de swap, delete), `gallery-upload-dialog.tsx` (file XOR url); banner degradado sin `BLOB_READ_WRITE_TOKEN` (upload deshabilitado, CRUD DB operativo); nav "Galerías" en `app/admin/layout.tsx`.
+- **Block público (11º)**: `gallerySchema` en `BLOCK_TYPE_REGISTRY` (config `{ galleryKey, title?, subtitle? }`); block server `components/marketing/blocks/gallery.tsx` (`getCachedGallery` → null si vacío) + `gallery-carousel.tsx` (crossfade opacity, dots `aria-current`, keyboard ←/→, a11y, `unoptimized` aspect 16/9); preview client en `BLOCKS`; dispatcher server `components/marketing/section-block.tsx` (`DOMAIN_BLOCKS = { gallery }` con fallback a `BlockRenderer`); form admin `section-type-forms/gallery-form.tsx` (dropdown de galerías).
+- **Docs**: entries en `lib/api-docs/paths/admin-galleries.ts` (8 ops) + `lib/api-docs/paths/public-galleries.ts` + `lib/api-docs/schemas/galleries.ts` (compose en `spec.ts`).
 
 ### Domain blocks inyectables (Fase F — blueprint)
 

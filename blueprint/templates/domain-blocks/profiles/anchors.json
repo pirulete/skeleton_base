@@ -6,8 +6,8 @@
       "id": "schema-enum",
       "file": "lib/db/schema.ts",
       "type": "replace",
-      "find": "  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'\n]);",
-      "replace": "  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list',\n  'profile_grid'\n]);"
+      "find": "  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list',\n  'gallery'\n]);",
+      "replace": "  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list',\n  'gallery',\n  'profile_grid'\n]);"
     },
     { "id": "schema-table", "file": "lib/db/schema.ts", "type": "append", "snippet": "schema-snippet.ts" },
     {
@@ -21,106 +21,84 @@
       "id": "registry-entry",
       "file": "lib/marketing/schemas/blocks.ts",
       "type": "replace",
-      "find": "  blog_list: blogListSchema,\n} as const;",
-      "replace": "  blog_list: blogListSchema,\n  profile_grid: profileGridSchema,\n} as const;"
+      "find": "  gallery: gallerySchema,\n} as const;",
+      "replace": "  gallery: gallerySchema,\n  profile_grid: profileGridSchema,\n} as const;"
+    },
+    {
+      "id": "domain-blocks-registry",
+      "file": "components/marketing/section-block.tsx",
+      "type": "replace",
+      "find": "import { GalleryBlock } from \"./blocks/gallery\"\n\ntype DomainBlockComponent = (props: { config: never; className?: string }) => ReactNode | Promise<ReactNode>\n\n/** Registro de domain blocks (server-only). Ausente ⇒ se delega a BlockRenderer (tolerancia intacta). */\nconst DOMAIN_BLOCKS: Record<string, DomainBlockComponent> = {\n  gallery: GalleryBlock,\n}",
+      "replace": "import { GalleryBlock } from \"./blocks/gallery\"\nimport { ProfileGridBlock } from \"./blocks/profile-grid\"\n\ntype DomainBlockComponent = (props: { config: never; className?: string }) => ReactNode | Promise<ReactNode>\n\n/** Registro de domain blocks (server-only). Ausente ⇒ se delega a BlockRenderer (tolerancia intacta). */\nconst DOMAIN_BLOCKS: Record<string, DomainBlockComponent> = {\n  gallery: GalleryBlock,\n  profile_grid: ProfileGridBlock,\n}"
     },
     {
       "id": "renderer-import",
       "file": "components/marketing/block-renderer.tsx",
       "type": "replace",
-      "find": "import { BlogListBlock } from \"./blocks/blog-list\"",
-      "replace": "import { BlogListBlock } from \"./blocks/blog-list\"\nimport { ProfileGridPreview } from \"./blocks/profile-grid-preview\""
+      "find": "import { GalleryPreview } from \"./blocks/gallery-preview\"",
+      "replace": "import { GalleryPreview } from \"./blocks/gallery-preview\"\nimport { ProfileGridPreview } from \"./blocks/profile-grid-preview\""
     },
     {
       "id": "renderer-entry",
       "file": "components/marketing/block-renderer.tsx",
       "type": "replace",
-      "find": "  blog_list: BlogListBlock,\n}",
-      "replace": "  blog_list: BlogListBlock,\n  profile_grid: ProfileGridPreview,\n}"
+      "find": "  gallery: GalleryPreview,\n}",
+      "replace": "  gallery: GalleryPreview,\n  profile_grid: ProfileGridPreview,\n}"
     },
     {
       "id": "form-import",
       "file": "components/admin/marketing/section-type-forms/index.tsx",
       "type": "replace",
-      "find": "import { BlogListForm } from \"./blog-list-form\";",
-      "replace": "import { BlogListForm } from \"./blog-list-form\";\nimport { ProfileGridForm } from \"./profile-grid-form\";"
+      "find": "import { GalleryForm } from \"./gallery-form\";",
+      "replace": "import { GalleryForm } from \"./gallery-form\";\nimport { ProfileGridForm } from \"./profile-grid-form\";"
     },
     {
       "id": "form-label",
       "file": "components/admin/marketing/section-type-forms/index.tsx",
       "type": "replace",
-      "find": "  blog_list: \"Blog List\",\n};",
-      "replace": "  blog_list: \"Blog List\",\n  profile_grid: \"Profile Grid\",\n};"
+      "find": "  gallery: \"Gallery\",\n};",
+      "replace": "  gallery: \"Gallery\",\n  profile_grid: \"Profile Grid\",\n};"
     },
     {
       "id": "form-map",
       "file": "components/admin/marketing/section-type-forms/index.tsx",
       "type": "replace",
-      "find": "  blog_list: BlogListForm,\n};",
-      "replace": "  blog_list: BlogListForm,\n  profile_grid: ProfileGridForm,\n};"
+      "find": "  gallery: GalleryForm,\n};",
+      "replace": "  gallery: GalleryForm,\n  profile_grid: ProfileGridForm,\n};"
     },
     {
       "id": "form-default-config",
       "file": "components/admin/marketing/section-type-forms/index.tsx",
       "type": "replace",
-      "find": "    case \"blog_list\":\n      return { title: \"\", subtitle: \"\", limit: 3, columns: 3 };\n  }",
-      "replace": "    case \"blog_list\":\n      return { title: \"\", subtitle: \"\", limit: 3, columns: 3 };\n    case \"profile_grid\":\n      return { title: \"\", limit: 6, columns: 3 };\n  }"
-    },
-    {
-      "id": "home-import",
-      "file": "app/(public)/page.tsx",
-      "type": "replace",
-      "find": "import { BlockRenderer } from \"@/components/marketing/block-renderer\"",
-      "replace": "import { SectionBlock } from \"@/components/marketing/section-block\""
-    },
-    {
-      "id": "home-jsx",
-      "file": "app/(public)/page.tsx",
-      "type": "replace",
-      "find": "<BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />",
-      "replace": "<SectionBlock key={section.id} blockType={section.blockType} config={section.config} />"
-    },
-    {
-      "id": "slug-import",
-      "file": "app/(public)/[slug]/page.tsx",
-      "type": "replace",
-      "find": "import { BlockRenderer } from \"@/components/marketing/block-renderer\"",
-      "replace": "import { SectionBlock } from \"@/components/marketing/section-block\""
-    },
-    {
-      "id": "slug-jsx",
-      "file": "app/(public)/[slug]/page.tsx",
-      "type": "replace",
-      "find": "<BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />",
-      "replace": "<SectionBlock key={section.id} blockType={section.blockType} config={section.config} />"
+      "find": "    case \"blog_list\":\n      return { title: \"\", subtitle: \"\", limit: 3, columns: 3 };\n    case \"gallery\":\n      return { galleryKey: \"\", title: \"\", subtitle: \"\" };\n  }",
+      "replace": "    case \"blog_list\":\n      return { title: \"\", subtitle: \"\", limit: 3, columns: 3 };\n    case \"gallery\":\n      return { galleryKey: \"\", title: \"\", subtitle: \"\" };\n    case \"profile_grid\":\n      return { title: \"\", limit: 6, columns: 3 };\n  }"
     },
     {
       "id": "api-docs-enum",
       "file": "lib/api-docs/schemas/marketing.ts",
       "type": "replaceAll",
       "expectCount": 3,
-      "find": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'],",
-      "replace": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'profile_grid'],"
+      "find": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'gallery'],",
+      "replace": "enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'gallery', 'profile_grid'],"
     },
     {
       "id": "test-enum-array",
       "file": "tests/unit/marketing/schema.test.ts",
       "type": "replace",
-      "find": "      \"blog_list\",\n    ]);",
-      "replace": "      \"blog_list\",\n      \"profile_grid\",\n    ]);"
+      "find": "      \"gallery\",\n    ]);",
+      "replace": "      \"gallery\",\n      \"profile_grid\",\n    ]);"
     },
     {
       "id": "test-registry-array",
       "file": "tests/unit/marketing/schemas.test.ts",
       "type": "replace",
-      "find": "      \"blog_list\",\n    ]);",
-      "replace": "      \"blog_list\",\n      \"profile_grid\",\n    ]);"
+      "find": "      \"gallery\",\n    ]);",
+      "replace": "      \"gallery\",\n      \"profile_grid\",\n    ]);"
     }
   ],
   "copies": [
     { "from": "block-component.tsx", "to": "components/marketing/blocks/profile-grid.tsx" },
     { "from": "renderer-snippet.tsx", "to": "components/marketing/blocks/profile-grid-preview.tsx" },
-    { "from": "section-block.tsx", "to": "components/marketing/section-block.tsx" },
     { "from": "query.ts", "to": "lib/marketing/domain-cache.ts" },
     { "from": "form.tsx", "to": "components/admin/marketing/section-type-forms/profile-grid-form.tsx" },
     { "from": "seed.ts", "to": "scripts/seed-domain-profiles.ts" },

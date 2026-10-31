@@ -164,6 +164,19 @@ export const blogListSchema = z.object({
   columns: z.coerce.number().int().min(2).max(3).default(3),
 });
 
+// ── 11. Gallery ──────────────────────────────────────────────────────
+
+export const gallerySchema = z.object({
+  galleryKey: z
+    .string()
+    .trim()
+    .min(1, "Selecciona una galería")
+    .max(100)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "key debe ser un slug (a-z, 0-9, guiones)"),
+  title: optionalText(200),
+  subtitle: optionalText(500),
+});
+
 // ── Registry ─────────────────────────────────────────────────────────
 
 /** Registro único: blockType → schema Zod. Fuente de verdad para validación y render. */
@@ -178,6 +191,7 @@ export const BLOCK_TYPE_REGISTRY = {
   stats: statsSchema,
   product_grid: productGridSchema,
   blog_list: blogListSchema,
+  gallery: gallerySchema,
 } as const;
 
 export type BlockType = keyof typeof BLOCK_TYPE_REGISTRY;

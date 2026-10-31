@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { getCachedPage } from "@/lib/marketing/cache"
-import { BlockRenderer } from "@/components/marketing/block-renderer"
+import { SectionBlock } from "@/components/marketing/section-block"
 
 export const dynamic = "force-dynamic"
 
@@ -19,7 +19,7 @@ export default async function HomePage() {
   return (
     <div>
       {data.sections.map((section) => (
-        <BlockRenderer key={section.id} blockType={section.blockType} config={section.config} />
+        <SectionBlock key={section.id} blockType={section.blockType} config={section.config} />
       ))}
     </div>
   )

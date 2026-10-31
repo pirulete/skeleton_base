@@ -6,6 +6,8 @@
  *
  * Ajuste O1 (design-review): en un clon inyectado (marker .validation/injected)
  * el baseline ES el clon parcheado → las aserciones de "baseline limpio" se saltan.
+ * Fase H (2026-10-30): 13 replace ops (−4 ops de páginas +1 `domain-blocks-registry`),
+ * 8 copies (sin copy de section-block.tsx), baseline 11 keys / 11 valores (block `gallery`).
  * @jest-environment node
  */
 import * as fs from "fs";
@@ -43,14 +45,14 @@ describe("domain blocks template — artefactos", () => {
     expect(fs.existsSync(path.join(TEMPLATE_DIR, rel))).toBe(true);
   });
 
-  it("anchors.json declara 16 ops replace/replaceAll + 1 append y 9 copies", () => {
+  it("anchors.json declara 13 ops replace/replaceAll + 1 append y 8 copies", () => {
     const replaceOps = anchors.ops.filter(
       (op: { type: string }) => op.type === "replace" || op.type === "replaceAll"
     );
     const appendOps = anchors.ops.filter((op: { type: string }) => op.type === "append");
-    expect(replaceOps).toHaveLength(16);
+    expect(replaceOps).toHaveLength(13);
     expect(appendOps).toHaveLength(1);
-    expect(anchors.copies).toHaveLength(9);
+    expect(anchors.copies).toHaveLength(8);
   });
 });
 
@@ -73,12 +75,12 @@ baselineDescribe("anclas del template contra el baseline", () => {
     });
   }
 
-  it("baseline limpio: BLOCK_TYPE_REGISTRY tiene exactamente 10 keys", () => {
-    expect(Object.keys(BLOCK_TYPE_REGISTRY)).toHaveLength(10);
+  it("baseline limpio: BLOCK_TYPE_REGISTRY tiene exactamente 11 keys", () => {
+    expect(Object.keys(BLOCK_TYPE_REGISTRY)).toHaveLength(11);
   });
 
-  it("baseline limpio: marketingBlockTypeEnum tiene exactamente 10 valores", () => {
-    expect(marketingBlockTypeEnum.enumValues).toHaveLength(10);
+  it("baseline limpio: marketingBlockTypeEnum tiene exactamente 11 valores", () => {
+    expect(marketingBlockTypeEnum.enumValues).toHaveLength(11);
   });
 });
 

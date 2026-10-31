@@ -17,6 +17,7 @@ import {
   getSettingsMap,
   listPublishedPages,
 } from "@/lib/db/queries/marketing";
+import { getGalleryByKey, getGalleryImages } from "@/lib/db/queries/galleries";
 import {
   DEFAULT_NAVIGATION,
   type NavLink,
@@ -31,9 +32,11 @@ export const CACHE_TAGS = {
   settings: "settings",
   navigation: "navigation",
   pagesAll: "pages:all",
+  galleriesAll: "galleries:all",
 } as const;
 
 export const pageTag = (slug: string) => `pages:${slug}`;
+export const galleryTag = (key: string) => `galleries:${key}`;
 
 /** Página publicada con sus secciones ordenadas. null si no existe o es draft. */
 export function getCachedPage(slug: string) {
@@ -72,7 +75,8 @@ export function getCachedPublishedPages() {
   )();
 }
 
-/** Mapa key → value de marketing_settings (jsonb). */export function getCachedSettings() {
+/** Mapa key → value de marketing_settings (jsonb). */
+export function getCachedSettings() {
   return unstable_cache(
     async () => getSettingsMap(),
     ["mk-settings"],
@@ -102,13 +106,27 @@ export function getCachedNavigation(): Promise<NavigationData> {
   )();
 }
 
+/** Galería por key con sus imágenes activas ordenadas. null si no existe. */
+export function getCachedGallery(key: string) {
+  return unstable_cache(
+    async () => {
+      const gallery = await getGalleryByKey(key);
+      if (!gallery) return null;
+      return { ...gallery, images: await getGalleryImages(gallery.id, { activeOnly: true }) };
+    },
+    ["mk-gallery", key],
+    { tags: [galleryTag(key), CACHE_TAGS.galleriesAll], revalidate: MARKETING_CACHE_TTL }
+  )();
+}
+
 export type MarketingEntity =
   | "page"
   | "post"
   | "product"
   | "category"
   | "settings"
-  | "navigation";
+  | "navigation"
+  | "gallery";
 
 /**
  * Devuelve los tags a revalidar para una entidad mutada.
@@ -128,6 +146,8 @@ export function invalidateForEntity(entity: MarketingEntity, slug?: string): str
       return [CACHE_TAGS.settings, CACHE_TAGS.navigation];
     case "navigation":
       return [CACHE_TAGS.navigation];
+    case "gallery":
+      return [galleryTag(slug ?? ""), CACHE_TAGS.galleriesAll];
   }
 }
 

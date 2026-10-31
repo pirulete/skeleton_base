@@ -16,6 +16,7 @@ import { ContactFormBlockForm } from "./contact-form-block-form";
 import { StatsForm } from "./stats-form";
 import { ProductGridForm } from "./product-grid-form";
 import { BlogListForm } from "./blog-list-form";
+import { GalleryForm } from "./gallery-form";
 
 export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
   hero: "Hero",
@@ -28,6 +29,7 @@ export const BLOCK_TYPE_LABELS: Record<BlockType, string> = {
   stats: "Stats",
   product_grid: "Product Grid",
   blog_list: "Blog List",
+  gallery: "Gallery",
 };
 
 const FORMS: Record<BlockType, BlockFormComponent> = {
@@ -41,6 +43,7 @@ const FORMS: Record<BlockType, BlockFormComponent> = {
   stats: StatsForm,
   product_grid: ProductGridForm,
   blog_list: BlogListForm,
+  gallery: GalleryForm,
 };
 
 export const BLOCK_TYPES = Object.keys(BLOCK_TYPE_REGISTRY) as BlockType[];
@@ -68,6 +71,8 @@ export function defaultBlockConfig(type: BlockType): Record<string, unknown> {
       return { title: "", subtitle: "", categoryFilter: "", limit: 8, columns: 3 };
     case "blog_list":
       return { title: "", subtitle: "", limit: 3, columns: 3 };
+    case "gallery":
+      return { galleryKey: "", title: "", subtitle: "" };
   }
 }
 

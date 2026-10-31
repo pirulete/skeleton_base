@@ -20,7 +20,7 @@ export const marketingSchemas = {
       id: { type: 'string', format: 'uuid' },
       blockType: {
         type: 'string',
-        enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'],
+        enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'gallery'],
       },
       config: { type: 'object', additionalProperties: true },
       sortOrder: { type: 'integer' },
@@ -157,7 +157,7 @@ export const marketingSchemas = {
     properties: {
       blockType: {
         type: 'string',
-        enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'],
+        enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'gallery'],
       },
       config: { type: 'object', additionalProperties: true, description: 'Validada contra el schema del blockType' },
       sortOrder: { type: 'integer', minimum: 0 },
@@ -168,7 +168,7 @@ export const marketingSchemas = {
     properties: {
       blockType: {
         type: 'string',
-        enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'],
+        enum: ['hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list', 'gallery'],
       },
       config: { type: 'object', additionalProperties: true },
     },

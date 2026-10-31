@@ -11,6 +11,7 @@
  *   notifications.manage → SUPER_ADMIN | ADMIN            (settings globales de notificaciones)
  *   media.manage         → SUPER_ADMIN | ADMIN            (declarada; sin consumo todavía)
  *   contacts.view        → SUPER_ADMIN | ADMIN            (declarada; sin consumo todavía)
+ *   galleries.manage     → SUPER_ADMIN | ADMIN            (Fase H: CRUD /admin/galleries)
  *   users.manage         → SUPER_ADMIN                    (Fase C: CRUD /admin/users)
  *   audit.view           → SUPER_ADMIN                    (Fase C: lectura de audit_logs)
  */
@@ -29,6 +30,7 @@ export type Capability =
   | 'notifications.manage'
   | 'media.manage'
   | 'contacts.view'
+  | 'galleries.manage'
   | 'users.manage'
   | 'audit.view'
 
@@ -39,6 +41,7 @@ export const ROLE_CAPABILITIES: Record<Capability, readonly UserRole[]> = {
   'notifications.manage': ['SUPER_ADMIN', 'ADMIN'],
   'media.manage': ['SUPER_ADMIN', 'ADMIN'],
   'contacts.view': ['SUPER_ADMIN', 'ADMIN'],
+  'galleries.manage': ['SUPER_ADMIN', 'ADMIN'],
   'users.manage': ['SUPER_ADMIN'],
   'audit.view': ['SUPER_ADMIN'],
 }

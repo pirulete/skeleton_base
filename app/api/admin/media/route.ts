@@ -3,7 +3,7 @@ import { z } from "zod";
 import crypto from "crypto";
 import { auth } from "@/auth";
 import { guardAdmin } from "@/lib/auth/admin-guard";
-import { blobDelete, blobPut, isBlobConfigured } from "@/lib/blob/client";
+import { blobDelete, blobPut, isBlobConfigured, slugify } from "@/lib/blob/client";
 import {
   MAX_MEDIA_BYTES,
   mediaListQuerySchema,
@@ -13,18 +13,6 @@ import { createFile, listFiles } from "@/lib/db/queries/files";
 import { auditCreate, extractRequestContext } from "@/lib/audit/helpers";
 
 export const runtime = "nodejs";
-
-/** Slug seguro derivado del nombre original (solo para legibilidad del path). */
-function slugify(name: string): string {
-  return (
-    name
-      .normalize("NFKD")
-      .replace(/[^\w.-]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 80)
-      .toLowerCase() || "file"
-  );
-}
 
 /**
  * GET /api/admin/media — lista paginada (guard `media.manage`).

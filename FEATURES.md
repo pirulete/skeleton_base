@@ -1,5 +1,45 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase H — Sistema de galerías de CMS — 2026-10-30
+
+> status: released
+> release: v0.2
+> date: 2026-10-30
+> change_id: 2026-10-30-galerias-cms
+> module: admin
+> tags: [galleries, cms, media, ui, db, api]
+
+### Problema
+
+El CMS solo podía mostrar imágenes embebidas en blocks de config JSON o en la media library suelta: no existía una entidad "galería" reutilizable (colección de fotos con orden, alt y activación por imagen) que un editor pudiera mantener una vez y referenciar desde cualquier página vía una key. Tampoco había endpoint público cacheado ni block de carrusel para renderizarlas en el sitio.
+
+### Solución Implementada
+
+- **DB (C1)**: tablas `galleries` (key unique ≤100, name ≤200, description) y `gallery_images` (FK cascade, url ≤500, alt ≤300, sortOrder, isActive, índice único galleryId+url) + relations/types; valor `'gallery'` al final de `marketingBlockTypeEnum` (11 values); migración offline `drizzle/0007_tiny_mercury.sql` (generada con `db:generate`, **sin apply** por falta de `DATABASE_URL`); queries puras en `lib/db/queries/galleries.ts` (12 funciones con conteos).
+- **Auth (C2)**: capability `galleries.manage` (SUPER_ADMIN/ADMIN) en `lib/auth/role-utils.ts` + bloque `ADMIN GALLERIES` en `lib/auth/protected-routes.ts`.
+- **API admin (C3)**: `lib/validations/galleries.ts` (key slug, create/update con ≥1 campo, XOR file/url, host `*.vercel-storage.com`, tope 20 imágenes, reusa allowlist de media); 4 rutas: `GET/POST /api/admin/galleries`, `GET/PATCH/DELETE /api/admin/galleries/[id]` (DELETE con blob cleanup best-effort solo para URLs con `/galleries/` — D10), `POST .../images` (multipart file XOR url; 409 unique, 413 >4 MB, 502 blob, 503 sin token, rollback blob↔DB), `PATCH/DELETE .../images/[imageId]`; guard `galleries.manage` + audit + `revalidateMarketing(invalidateForEntity("gallery", key))` en cada mutación; cache `galleryTag`/`galleriesAll`/`getCachedGallery`/entidad `"gallery"` en `lib/marketing/cache.ts`.
+- **API pública (C4)**: `GET /api/public/galleries/[key]` cacheado con `PUBLIC_CACHE_HEADERS` (sin auth ni rate limit — D6); 200 con solo imágenes activas, `images: []` si no hay activas, 404 key desconocida.
+- **UI admin (C5)**: `/admin/galleries` (server: `validateAdmin('galleries.manage')` + `listGalleries` + `isBlobConfigured`); `gallery-list.tsx` (tabla + search + paginación + create dialog Zod + delete confirm Sonner), `gallery-panel.tsx` (rename, grid de imágenes con alt/toggle/reorder ↑↓ en 2 PATCH de swap/delete, banner degradado sin token), `gallery-upload-dialog.tsx` (file XOR url); nav "Galerías" en `app/admin/layout.tsx`.
+- **Block público (C6)**: `gallerySchema` en registry (11 keys), re-export, block server `components/marketing/blocks/gallery.tsx` (`getCachedGallery` → null si vacío) + `gallery-carousel.tsx` (crossfade, dots `aria-current`, keyboard ←/→, a11y, aspect 16/9), `gallery-preview.tsx` en `BLOCKS`, dispatcher server `components/marketing/section-block.tsx` (`DOMAIN_BLOCKS`) parcheando las 2 páginas públicas, `gallery-form.tsx` + label/form/default en `section-type-forms`.
+- **Blueprint (C7)**: `anchors.json` re-baseado (13 replace ops + 1 append, 8 copies) y drift guard con baseline 11/11.
+- **api-docs (C8)**: `lib/api-docs/schemas/galleries.ts` + `lib/api-docs/paths/admin-galleries.ts` (8 ops) + `lib/api-docs/paths/public-galleries.ts` + composición en `lib/api-docs/spec.ts` (paths, tags, schemas) + enum `blockType` ×3 += `'gallery'`.
+- **Docs (C9)**: entrada en FEATURES.md, sección "Galerías (Fase H)" + estructura de carpetas en ARCHITECTURE.md.
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/db/queries/galleries.ts`, `lib/validations/galleries.ts`, `app/api/admin/galleries/route.ts`, `app/api/admin/galleries/[id]/route.ts`, `app/api/admin/galleries/[id]/images/route.ts`, `app/api/admin/galleries/[id]/images/[imageId]/route.ts`, `app/api/public/galleries/[key]/route.ts`, `app/admin/galleries/page.tsx`, `components/admin/galleries/gallery-list.tsx`, `components/admin/galleries/gallery-panel.tsx`, `components/admin/galleries/gallery-upload-dialog.tsx`, `components/marketing/blocks/gallery.tsx`, `components/marketing/blocks/gallery-carousel.tsx`, `components/marketing/blocks/gallery-preview.tsx`, `components/marketing/section-block.tsx`, `components/admin/marketing/section-type-forms/gallery-form.tsx`, `lib/api-docs/schemas/galleries.ts`, `lib/api-docs/paths/admin-galleries.ts`, `lib/api-docs/paths/public-galleries.ts`, `drizzle/0007_tiny_mercury.sql`
+- **Editados**: `lib/db/schema.ts`, `lib/db/queries/index.ts`, `lib/auth/role-utils.ts`, `lib/auth/protected-routes.ts`, `lib/marketing/cache.ts`, `lib/marketing/schemas/blocks.ts`, `lib/marketing/schemas/index.ts`, `lib/api-docs/spec.ts`, `lib/api-docs/schemas/marketing.ts`, `app/admin/layout.tsx`, `app/(public)/page.tsx`, `app/(public)/[slug]/page.tsx`, `components/marketing/block-renderer.tsx`, `components/admin/marketing/section-type-forms/index.tsx`, `blueprint/templates/domain-blocks/profiles/anchors.json`, `blueprint/templates/domain-blocks/profiles/section-block.tsx`, `blueprint/templates/domain-blocks/profiles/README.md`, `tests/unit/blueprint-domain-blocks.test.ts`, `tests/unit/marketing/schema.test.ts`, `tests/unit/marketing/schemas.test.ts`, `tests/unit/auth/role-utils.test.ts`, `ARCHITECTURE.md`, `FEATURES.md`
+
+### Tests
+
+- Unit: `tests/unit/galleries/validations.test.ts` + `tests/unit/galleries/gallery-carousel.test.tsx` (carousel con docblock jsdom), `tests/unit/db/galleries-queries.test.ts` (12 queries con db mockeado), `tests/unit/auth/role-utils.test.ts` (matriz `galleries.manage`), `tests/unit/marketing/schema.test.ts` + `tests/unit/marketing/schemas.test.ts` (11 values + casos gallerySchema), drift guard `tests/unit/blueprint-domain-blocks.test.ts` (11/11).
+- API (Playwright): `tests/api/admin/galleries/guard.spec.ts` (401/403 ×8 rutas; diferencial EDITOR), `tests/api/admin/galleries/galleries-happy.spec.ts` (SQL real: CRUD + upload + 409/400 + tope 20 + cascade), `tests/api/public/galleries-happy.spec.ts` (200 cacheado + solo activas + `images: []` + 404).
+- E2E (Playwright): `tests/e2e/admin-galleries.spec.ts` — flujo navegable `/admin/galleries`: crear → agregar imagen por URL → verla en el listado (1/1) → eliminar; skips ambientales documentados (sin servidor / `DATABASE_URL` / migración 0007). `tests/e2e/public-gallery-block.spec.ts` — block `gallery` en página pública creada por SQL directo: carrusel visible (`role="region"` + `aria-roledescription="carrusel"` + dots con `aria-current` + primera imagen) y tolerancia de galería sin imágenes activas (200 sin carrusel); skips ambientales documentados (sin servidor / `DATABASE_URL` / migración 0007).
+
+### Pendientes de DB
+
+- Migración `drizzle/0007_tiny_mercury.sql` **sin apply** (falta `DATABASE_URL`): ejecutar `DATABASE_URL="..." pnpm run db:migrate` y verificar `SELECT column_name FROM information_schema.columns WHERE table_name = 'galleries' AND column_name = 'key'` (comandos exactos en `production_artifacts/2026-10-30-galerias-cms/migration-notes.md`). Hasta entonces, los specs API/E2E de galería se saltan limpio (skip ambiental documentado).
+
 ## ✨ Fase G — CI completo + health sha (identidad de deploy) — 2026-10-29
 
 > status: released

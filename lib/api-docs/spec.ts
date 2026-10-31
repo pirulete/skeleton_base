@@ -11,6 +11,9 @@ import { adminMediaPaths, adminMediaTags } from './paths/admin-media'
 import { mediaSchemas } from './schemas/media'
 import { adminContactsPaths, adminContactsTags } from './paths/admin-contacts'
 import { contactsSchemas } from './schemas/contacts'
+import { adminGalleriesPaths, adminGalleriesTags } from './paths/admin-galleries'
+import { publicGalleriesPaths, publicGalleriesTags } from './paths/public-galleries'
+import { gallerySchemas } from './schemas/galleries'
 
 const spec = {
   openapi: '3.0.3',
@@ -295,11 +298,11 @@ const spec = {
 // en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
 const apiSpec = {
   ...spec,
-  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags],
-  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths },
+  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths },
   components: {
     ...spec.components,
-    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas },
+    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas },
   },
 }
 

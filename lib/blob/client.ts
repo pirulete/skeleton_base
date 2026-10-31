@@ -21,6 +21,18 @@ export function isBlobConfigured(): boolean {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN);
 }
 
+/** Slug seguro derivado del nombre original (solo para legibilidad del pathname). */
+export function slugify(name: string): string {
+  return (
+    name
+      .normalize("NFKD")
+      .replace(/[^\w.-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 80)
+      .toLowerCase() || "file"
+  );
+}
+
 function blobBase(): string {
   return (process.env.BLOB_API_URL || DEFAULT_BASE).replace(/\/$/, "");
 }

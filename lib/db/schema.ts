@@ -8,7 +8,8 @@ export const userRoleEnum = pgEnum('user_role', ['USER', 'ADMIN', 'SUPER_ADMIN',
 export const marketingStatusEnum = pgEnum('marketing_status', ['draft', 'published']);
 
 export const marketingBlockTypeEnum = pgEnum('marketing_block_type', [
-  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list'
+  'hero', 'features_grid', 'pricing', 'testimonials', 'cta_banner', 'faq', 'contact_form', 'stats', 'product_grid', 'blog_list',
+  'gallery'
 ]);
 
 export const userStatusValues = ['TEMPORARY', 'ACTIVE', 'LOCKED'] as const;
@@ -428,3 +429,42 @@ export const contactMessages = pgTable("contact_messages", {
 
 export type ContactMessage = typeof contactMessages.$inferSelect;
 export type NewContactMessage = typeof contactMessages.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Galerías de fotos (v0.2 — galleries-cms)
+// ---------------------------------------------------------------------------
+
+export const galleries = pgTable("galleries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  key: varchar("key", { length: 100 }).notNull().unique(),
+  name: varchar("name", { length: 200 }).notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export const galleryImages = pgTable("gallery_images", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  galleryId: uuid("gallery_id").notNull().references(() => galleries.id, { onDelete: "cascade" }),
+  url: varchar("url", { length: 500 }).notNull(),
+  alt: varchar("alt", { length: 300 }).notNull().default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("gallery_images_gallery_url_idx").on(table.galleryId, table.url),
+  index("gallery_images_gallery_sort_idx").on(table.galleryId, table.sortOrder),
+]);
+
+export const galleriesRelations = relations(galleries, ({ many }) => ({
+  images: many(galleryImages),
+}));
+
+export const galleryImagesRelations = relations(galleryImages, ({ one }) => ({
+  gallery: one(galleries, { fields: [galleryImages.galleryId], references: [galleries.id] }),
+}));
+
+export type Gallery = typeof galleries.$inferSelect;
+export type NewGallery = typeof galleries.$inferInsert;
+export type GalleryImage = typeof galleryImages.$inferSelect;
+export type NewGalleryImage = typeof galleryImages.$inferInsert;

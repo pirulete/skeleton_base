@@ -15,6 +15,7 @@ import {
   statsSchema,
   productGridSchema,
   blogListSchema,
+  gallerySchema,
   slugSchema,
   pageSchema,
   postSchema,
@@ -40,6 +41,7 @@ describe("registry de block types", () => {
       "stats",
       "product_grid",
       "blog_list",
+      "gallery",
     ]);
   });
 
@@ -166,6 +168,36 @@ describe("product_grid / blog_list", () => {
   it("blog_list valida y limita columns", () => {
     expect(blogListSchema.safeParse({ columns: 2 }).success).toBe(true);
     expect(blogListSchema.safeParse({ columns: 5 }).success).toBe(false);
+  });
+});
+
+describe("gallery", () => {
+  it("valida config mínima con galleryKey (slug)", () => {
+    const result = gallerySchema.safeParse({ galleryKey: "mis-fotos" });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.galleryKey).toBe("mis-fotos");
+  });
+
+  it("valida config completa con título/subtítulo", () => {
+    expect(
+      gallerySchema.safeParse({ galleryKey: "galeria-1", title: "Galería", subtitle: "Contexto" })
+        .success
+    ).toBe(true);
+  });
+
+  it.each([
+    {},
+    { galleryKey: "" },
+    { galleryKey: "NO-SLUG" },
+    { galleryKey: "-malo" },
+    { galleryKey: "x".repeat(101) },
+  ])("rechaza %# (%s)", (config) => {
+    expect(gallerySchema.safeParse(config).success).toBe(false);
+  });
+
+  it("parseBlockConfig acepta gallery registrado", () => {
+    const result = parseBlockConfig("gallery", { galleryKey: "mis-fotos", title: "T" });
+    expect(result.ok).toBe(true);
   });
 });
 

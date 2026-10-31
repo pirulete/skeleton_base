@@ -1,6 +1,6 @@
 /**
  * Unit tests de la matriz de roles/capacidades (Fase B: roles extendidos).
- * Matriz completa 8 capabilities × 4 roles + reglas de gobierno
+ * Matriz completa 9 capabilities × 4 roles + reglas de gobierno
  * (último SUPER_ADMIN, auto-degradación).
  * @jest-environment node
  */
@@ -30,7 +30,7 @@ describe("USER_ROLES / ADMIN_ROLES", () => {
   });
 });
 
-describe("hasCapability — matriz completa 8 capabilities × 4 roles", () => {
+describe("hasCapability — matriz completa 9 capabilities × 4 roles", () => {
   // [capability, SUPER_ADMIN, ADMIN, EDITOR, USER]
   const matrix: Array<[Capability, boolean, boolean, boolean, boolean]> = [
     ["admin.access", true, true, true, false],
@@ -39,6 +39,7 @@ describe("hasCapability — matriz completa 8 capabilities × 4 roles", () => {
     ["notifications.manage", true, true, false, false],
     ["media.manage", true, true, false, false],
     ["contacts.view", true, true, false, false],
+    ["galleries.manage", true, true, false, false],
     ["users.manage", true, false, false, false],
     ["audit.view", true, false, false, false],
   ];
@@ -66,12 +67,13 @@ describe("hasCapability — matriz completa 8 capabilities × 4 roles", () => {
     }
   });
 
-  it("ROLE_CAPABILITIES cubre exactamente las 8 capacidades", () => {
+  it("ROLE_CAPABILITIES cubre exactamente las 9 capacidades", () => {
     expect(Object.keys(ROLE_CAPABILITIES).sort()).toEqual(
       [
         "admin.access",
         "audit.view",
         "contacts.view",
+        "galleries.manage",
         "marketing.content",
         "marketing.settings",
         "media.manage",

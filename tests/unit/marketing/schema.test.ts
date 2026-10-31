@@ -35,6 +35,7 @@ describe("enums del Marketing CMS", () => {
       "stats",
       "product_grid",
       "blog_list",
+      "gallery",
     ]);
   });
 });
