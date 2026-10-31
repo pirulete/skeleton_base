@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { contactSchema } from "@/lib/marketing/schemas"
+import { useLocale } from "@/lib/i18n/locale-context"
+import { getDictionary } from "@/lib/i18n/dictionaries"
 
 type ContactFormConfig = {
   title?: string
@@ -18,10 +20,12 @@ type ContactFormConfig = {
 type FormStatus = "idle" | "submitting" | "success" | "error"
 
 export function ContactFormBlock({ config }: { config: ContactFormConfig }) {
+  const locale = useLocale()
+  const t = getDictionary(locale)
   const [status, setStatus] = React.useState<FormStatus>("idle")
   const [error, setError] = React.useState<string | null>(null)
 
-  const successMessage = config.successMessage || "¡Mensaje enviado! Te contactaremos en menos de 24h."
+  const successMessage = config.successMessage || t.contact.success
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -37,7 +41,7 @@ export function ContactFormBlock({ config }: { config: ContactFormConfig }) {
 
     if (!parsed.success) {
       setStatus("error")
-      setError(parsed.error.issues[0]?.message ?? "Revisa los campos e inténtalo de nuevo")
+      setError(parsed.error.issues[0]?.message ?? t.contact.invalid)
       return
     }
 
@@ -50,20 +54,20 @@ export function ContactFormBlock({ config }: { config: ContactFormConfig }) {
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as { error?: string } | null
         setStatus("error")
-        setError(body?.error ?? "No pudimos enviar el mensaje. Intenta más tarde.")
+        setError(body?.error ?? t.contact.error)
         return
       }
       setStatus("success")
       form.reset()
     } catch {
       setStatus("error")
-      setError("No pudimos enviar el mensaje. Intenta más tarde.")
+      setError(t.contact.error)
     }
   }
 
   return (
     <Section>
-      <SectionHeader title={config.title || "Contacto"} subtitle={config.subtitle} centered />
+      <SectionHeader title={config.title || t.contact.title} subtitle={config.subtitle} centered />
       <div className="mx-auto max-w-xl rounded-xl border border-border bg-card p-6">
         {status === "success" ? (
           <div className="py-8 text-center" role="status">
@@ -74,34 +78,40 @@ export function ContactFormBlock({ config }: { config: ContactFormConfig }) {
               className="mt-4"
               onClick={() => setStatus("idle")}
             >
-              Enviar otro
+              {t.contact.sendAnother}
             </Button>
           </div>
         ) : (
           <form className="space-y-4" onSubmit={handleSubmit} noValidate>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
-                <Label htmlFor="contact-name">Nombre</Label>
-                <Input id="contact-name" name="name" placeholder="Tu nombre" required maxLength={100} />
+                <Label htmlFor="contact-name">{t.contact.name}</Label>
+                <Input
+                  id="contact-name"
+                  name="name"
+                  placeholder={t.contact.namePlaceholder}
+                  required
+                  maxLength={100}
+                />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="contact-email">Email</Label>
+                <Label htmlFor="contact-email">{t.contact.email}</Label>
                 <Input
                   id="contact-email"
                   name="email"
                   type="email"
-                  placeholder="tu@email.com"
+                  placeholder={t.contact.emailPlaceholder}
                   required
                   maxLength={200}
                 />
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="contact-message">Mensaje</Label>
+              <Label htmlFor="contact-message">{t.contact.message}</Label>
               <Textarea
                 id="contact-message"
                 name="message"
-                placeholder="Cuéntanos tu proyecto"
+                placeholder={t.contact.messagePlaceholder}
                 rows={4}
                 required
                 maxLength={2000}
@@ -113,7 +123,7 @@ export function ContactFormBlock({ config }: { config: ContactFormConfig }) {
               </p>
             )}
             <Button type="submit" className="w-full sm:w-auto" disabled={status === "submitting"}>
-              {status === "submitting" ? "Enviando…" : "Enviar mensaje"}
+              {status === "submitting" ? t.contact.submitting : t.contact.submit}
             </Button>
           </form>
         )}

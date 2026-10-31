@@ -99,8 +99,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "marketing"
+    },
+    {
+      "changeId": "2026-10-31-i18n",
+      "timestamp": "2026-10-31T21:47:15.161Z",
+      "iterations": 1,
+      "gatesFailed": 0,
+      "loopDurationMs": 18140935,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "marketing"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-10-31T16:44:01.815Z"
+  "updatedAt": "2026-10-31T21:47:15.162Z"
 }

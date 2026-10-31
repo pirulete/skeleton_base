@@ -349,6 +349,42 @@ export const routeProtection = {
     allowedStatuses: [],
     description: 'Galería pública por key (solo isActive; 404 si key desconocida; sin rate limit — GET cacheado, D6)',
   },
+
+  // ─── ADMIN TRANSLATIONS — guard DINÁMICO por entityType (Fase K) ─
+  // La capability la fija capabilityForEntity(rawType) ANTES de parse/DB:
+  // settings → marketing.settings (ADMIN+); page|section|post|product|category
+  // → marketing.content (EDITOR+); entityType inválido → default
+  // marketing.content y luego Zod responde 400 (§2.2).
+  'GET /api/admin/translations': {
+    guard: 'guardAdmin',
+    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
+    description: 'Detalle source ES + traducciones (?entityType&entityId&locale, default en; 404 entidad inexistente; no-store)',
+  },
+  'PUT /api/admin/translations': {
+    guard: 'guardAdmin',
+    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
+    description: 'Upsert bulk 1..100 filas (400 field fuera de registry o entidad inexistente; revalida solo tags del locale)',
+    audit: 'auditUpdate(content_translations) — 1 evento por bulk',
+  },
+  'DELETE /api/admin/translations': {
+    guard: 'guardAdmin',
+    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
+    description: 'Borra una traducción (400 field no registrado; 404 fila ausente; revalida solo tags del locale)',
+    audit: 'auditDelete(content_translations)',
+  },
+  'GET /api/admin/translations/entities': {
+    guard: 'guardAdmin',
+    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
+    description: 'Picker {id,label} de entidades de un tipo (?entityType; no-store)',
+  },
 } as const
 
 export type RouteKey = keyof typeof routeProtection

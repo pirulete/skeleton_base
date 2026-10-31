@@ -4,6 +4,8 @@ import { notFound } from "next/navigation"
 import { getCachedPage } from "@/lib/marketing/cache"
 import { isReservedSlug } from "@/lib/marketing/reserved-slugs"
 import { SectionBlock } from "@/components/marketing/section-block"
+import { localizedAlternates, ogLocale } from "@/lib/i18n/seo"
+import { getLocale } from "@/lib/i18n/server"
 
 export const dynamic = "force-dynamic"
 
@@ -12,11 +14,14 @@ type Params = { params: Promise<{ slug: string }> }
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
   if (isReservedSlug(slug)) return {}
-  const data = await getCachedPage(slug)
+  const locale = await getLocale()
+  const data = await getCachedPage(slug, locale)
   if (!data) return {}
   return {
     title: data.page.seoTitle || data.page.title,
     description: data.page.seoDescription ?? undefined,
+    alternates: localizedAlternates(`/${slug}`, locale),
+    openGraph: { locale: ogLocale(locale) },
   }
 }
 
@@ -27,7 +32,8 @@ export default async function DynamicPage({ params }: Params) {
     notFound()
   }
 
-  const data = await getCachedPage(slug)
+  const locale = await getLocale()
+  const data = await getCachedPage(slug, locale)
   if (!data) {
     notFound()
   }

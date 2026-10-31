@@ -4,6 +4,9 @@ import { notFound } from "next/navigation"
 
 import { getCachedProducts } from "@/lib/marketing/cache"
 import { Section } from "@/components/ui/section"
+import { getDictionary } from "@/lib/i18n/dictionaries"
+import { localizedAlternates, ogLocale } from "@/lib/i18n/seo"
+import { getLocale } from "@/lib/i18n/server"
 
 export const dynamic = "force-dynamic"
 import { Badge } from "@/components/ui/badge"
@@ -13,17 +16,22 @@ type Params = { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
-  const product = (await getCachedProducts()).find((p) => p.slug === slug)
+  const locale = await getLocale()
+  const product = (await getCachedProducts({ locale })).find((p) => p.slug === slug)
   if (!product) return {}
   return {
     title: product.name,
     description: product.description ?? undefined,
+    alternates: localizedAlternates(`/shop/${slug}`, locale),
+    openGraph: { locale: ogLocale(locale) },
   }
 }
 
 export default async function ShopProductPage({ params }: Params) {
   const { slug } = await params
-  const product = (await getCachedProducts()).find((p) => p.slug === slug)
+  const locale = await getLocale()
+  const t = getDictionary(locale)
+  const product = (await getCachedProducts({ locale })).find((p) => p.slug === slug)
 
   if (!product) {
     notFound()
@@ -48,7 +56,7 @@ export default async function ShopProductPage({ params }: Params) {
           </div>
         ) : (
           <div className="flex aspect-square items-center justify-center rounded-xl border border-border bg-muted/40 text-sm text-muted-foreground">
-            [ sin imagen ]
+            {t.states.shopPage.noImage}
           </div>
         )}
         <div className="space-y-4">

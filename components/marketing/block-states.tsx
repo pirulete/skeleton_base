@@ -1,3 +1,7 @@
+"use client"
+
+import { useLocale } from "@/lib/i18n/locale-context"
+import { getDictionary } from "@/lib/i18n/dictionaries"
 import { cn } from "@/lib/utils"
 
 /** Estado vacío compartido por los 10 blocks (mockup: EmptyState). */
@@ -26,11 +30,13 @@ export function EmptyState({
 
 /** Skeleton de carga para Suspense (mockup: LoadingSkeleton). */
 export function BlockSkeleton({ className }: { className?: string }) {
+  const locale = useLocale()
+  const t = getDictionary(locale)
   return (
     <div
       className={cn("animate-pulse space-y-4", className)}
       role="status"
-      aria-label="Cargando contenido"
+      aria-label={t.states.loading}
     >
       <div className="h-8 w-2/3 rounded-md bg-muted" />
       <div className="h-4 w-full rounded-md bg-muted" />

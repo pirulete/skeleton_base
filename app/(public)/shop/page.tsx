@@ -17,20 +17,36 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/marketing/block-states"
 import { formatPrice } from "@/lib/marketing/format"
+import { getDictionary } from "@/lib/i18n/dictionaries"
+import { localizedAlternates, ogLocale } from "@/lib/i18n/seo"
+import { getLocale } from "@/lib/i18n/server"
+import { localizePath } from "@/lib/i18n/paths"
 
-export const metadata: Metadata = {
-  title: "Tienda",
-  description: "Catálogo de productos",
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale()
+  const t = getDictionary(locale)
+  return {
+    title: t.meta.shop.title,
+    description: t.meta.shop.description,
+    alternates: localizedAlternates("/shop", locale),
+    openGraph: { locale: ogLocale(locale) },
+  }
 }
 
 export default async function ShopPage() {
-  const products = await getCachedProducts()
+  const locale = await getLocale()
+  const t = getDictionary(locale)
+  const products = await getCachedProducts({ locale })
 
   return (
     <Section>
-      <SectionHeader title="Tienda" subtitle="Nuestros productos y extensiones." centered />
+      <SectionHeader
+        title={t.states.shopPage.title}
+        subtitle={t.states.shopPage.subtitle}
+        centered
+      />
       {products.length === 0 ? (
-        <EmptyState title="Sin productos" hint="Agrega productos en el admin." />
+        <EmptyState title={t.states.shopPage.emptyTitle} hint={t.states.shopPage.emptyHint} />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {products.map((product) => (
@@ -47,7 +63,7 @@ export default async function ShopPage() {
               </CardContent>
               <CardFooter>
                 <Button asChild variant="outline" size="sm" className="w-full">
-                  <Link href={`/shop/${product.slug}`}>Ver detalle</Link>
+                  <Link href={localizePath(`/shop/${product.slug}`, locale)}>{t.states.shopPage.detail}</Link>
                 </Button>
               </CardFooter>
             </Card>

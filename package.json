@@ -18,6 +18,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "npx tsx scripts/migrate.ts",
     "seed:marketing": "npx tsx scripts/seed-marketing.ts",
+    "seed:i18n": "npx tsx scripts/seed-i18n-en.ts",
     "deploy": "next build && pnpm run db:migrate",
     "test": "playwright test",
     "test:e2e": "playwright test tests/e2e/",

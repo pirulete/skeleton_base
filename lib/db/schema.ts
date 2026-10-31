@@ -508,3 +508,30 @@ export type Gallery = typeof galleries.$inferSelect;
 export type NewGallery = typeof galleries.$inferInsert;
 export type GalleryImage = typeof galleryImages.$inferSelect;
 export type NewGalleryImage = typeof galleryImages.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Traducciones de contenido (v0.2 — i18n público es+en, change 2026-10-31-i18n)
+// ---------------------------------------------------------------------------
+
+/**
+ * Traducciones de contenido por campo (i18n público es+en, technical-design §5).
+ * Tabla genérica/polimórfica: SIN FK a las tablas destino (entity_id es text
+ * porque puede ser uuid O marketing_settings.key) y sin relations. `es` es la
+ * fuente de verdad y NUNCA se escribe aquí (TARGET_LOCALES = ['en']).
+ * Colocada al EOF para preservar las anclas del drift guard blueprint (§11 R3).
+ */
+export const contentTranslations = pgTable("content_translations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  entityType: text("entity_type").notNull(),   // registry Zod: page|section|post|product|category|settings
+  entityId: text("entity_id").notNull(),       // uuid de la entidad O marketing_settings.key (varchar) → text, no uuid
+  field: text("field").notNull(),              // ruta dot desde la raíz: 'title', 'config.hero.title', 'navLinks.0.label', '$'
+  locale: text("locale").notNull(),            // solo 'en' escrito (Zod); text preparado pt-BR (sin ALTER TYPE)
+  value: jsonb("value").notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("content_translations_unique_idx").on(table.entityType, table.entityId, table.field, table.locale),
+  index("content_translations_entity_idx").on(table.entityType, table.entityId, table.locale),
+]);
+
+export type ContentTranslation = typeof contentTranslations.$inferSelect;
+export type NewContentTranslation = typeof contentTranslations.$inferInsert;

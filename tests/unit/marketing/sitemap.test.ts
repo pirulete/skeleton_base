@@ -92,6 +92,61 @@ describe("buildSitemap (AC1)", () => {
   });
 });
 
+describe("buildSitemap con alternates (Fase K, §7)", () => {
+  const base = "https://acme.dev";
+
+  it("sin opts → salida idéntica a la pre-i18n (retrocompat, sin /en)", () => {
+    const entries = buildSitemap(base, {
+      pages: [{ slug: "nosotros" }],
+      posts: [],
+      products: [],
+    });
+    const urls = entries.map((e) => e.url);
+    expect(urls).toHaveLength(6);
+    expect(urls.some((u) => u.includes("/en"))).toBe(false);
+    expect(entries.every((e) => e.alternates === undefined)).toBe(true);
+  });
+
+  it("alternates: true → duplica /en/* con languages x-default → es", () => {
+    const entries = buildSitemap(
+      base,
+      { pages: [{ slug: "nosotros", updatedAt: new Date("2026-10-01") }], posts: [], products: [] },
+      { alternates: true }
+    );
+    const urls = entries.map((e) => e.url);
+    expect(urls).toEqual(
+      expect.arrayContaining([
+        "https://acme.dev/",
+        "https://acme.dev/en",
+        "https://acme.dev/nosotros",
+        "https://acme.dev/en/nosotros",
+        "https://acme.dev/en/blog",
+        "https://acme.dev/en/shop",
+      ])
+    );
+    // 5 estáticas + 5 EN + 1 página + 1 EN de página
+    expect(urls).toHaveLength(12);
+    const es = entries.find((e) => e.url === "https://acme.dev/nosotros");
+    const en = entries.find((e) => e.url === "https://acme.dev/en/nosotros");
+    const languages = {
+      es: "https://acme.dev/nosotros",
+      en: "https://acme.dev/en/nosotros",
+      "x-default": "https://acme.dev/nosotros",
+    };
+    expect(es?.alternates?.languages).toEqual(languages);
+    expect(en?.alternates?.languages).toEqual(languages);
+    // lastModified se propaga a la variante EN
+    expect(en?.lastModified).toEqual(new Date("2026-10-01"));
+  });
+
+  it("slugs reservados siguen excluidos en ambas variantes", () => {
+    const entries = buildSitemap(base, { pages: [{ slug: "admin" }], posts: [], products: [] }, { alternates: true });
+    const urls = entries.map((e) => e.url);
+    expect(urls).not.toContain("https://acme.dev/admin");
+    expect(urls).not.toContain("https://acme.dev/en/admin");
+  });
+});
+
 describe("app/sitemap — wrapper con caché (AC1, R1)", () => {
   it("pasa limit explícito 500 a getCachedPosts (O2: default=20)", async () => {
     await sitemap();
@@ -113,9 +168,21 @@ describe("app/sitemap — wrapper con caché (AC1, R1)", () => {
     );
   });
 
-  it("DB caída → degrada a estáticas sin lanzar (R1)", async () => {
+  it("emite entradas duales /en/* con alternates (Fase K §7)", async () => {
+    pagesMock.mockResolvedValueOnce([{ slug: "nosotros", updatedAt: new Date() }]);
+    const base = getBaseUrl();
+    const urls = (await sitemap()).map((e) => e.url);
+    expect(urls).toEqual(
+      expect.arrayContaining(
+        ["/", "/en", "/nosotros", "/en/nosotros"].map((p) => new URL(p, base).toString())
+      )
+    );
+  });
+
+  it("DB caída → degrada a estáticas duales sin lanzar (R1)", async () => {
     pagesMock.mockRejectedValueOnce(new Error("sin DATABASE_URL"));
-    await expect(sitemap()).resolves.toHaveLength(5);
+    // 5 estáticas × 2 locales (dual)
+    await expect(sitemap()).resolves.toHaveLength(10);
   });
 });
 

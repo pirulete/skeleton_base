@@ -17,20 +17,39 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/marketing/block-states"
 import { formatDate } from "@/lib/marketing/format"
+import { getDictionary } from "@/lib/i18n/dictionaries"
+import { localizedAlternates, ogLocale } from "@/lib/i18n/seo"
+import { getLocale } from "@/lib/i18n/server"
+import { localizePath } from "@/lib/i18n/paths"
 
-export const metadata: Metadata = {
-  title: "Blog",
-  description: "Últimas publicaciones",
+export async function generateMetadata(): Promise<Metadata> {
+  const locale = await getLocale()
+  const t = getDictionary(locale)
+  return {
+    title: t.meta.blog.title,
+    description: t.meta.blog.description,
+    alternates: localizedAlternates("/blog", locale),
+    openGraph: { locale: ogLocale(locale) },
+  }
 }
 
 export default async function BlogPage() {
-  const posts = await getCachedPosts(20)
+  const locale = await getLocale()
+  const t = getDictionary(locale)
+  const posts = await getCachedPosts(20, locale)
 
   return (
     <Section>
-      <SectionHeader title="Blog" subtitle="Últimas publicaciones." centered />
+      <SectionHeader
+        title={t.states.blogPage.title}
+        subtitle={t.states.blogPage.subtitle}
+        centered
+      />
       {posts.length === 0 ? (
-        <EmptyState title="Sin posts" hint="Publica tu primer artículo desde el admin." />
+        <EmptyState
+          title={t.states.blogPage.emptyTitle}
+          hint={t.states.blogPage.emptyHint}
+        />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {posts.map((post) => (
@@ -48,7 +67,7 @@ export default async function BlogPage() {
               </CardContent>
               <CardFooter>
                 <Button asChild variant="link" size="sm" className="px-0">
-                  <Link href={`/blog/${post.slug}`}>Leer más →</Link>
+                  <Link href={localizePath(`/blog/${post.slug}`, locale)}>{t.states.blogPage.readMore}</Link>
                 </Button>
               </CardFooter>
             </Card>

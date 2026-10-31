@@ -5,6 +5,8 @@
  */
 import type { MetadataRoute } from "next";
 import { isReservedSlug } from "./reserved-slugs";
+import { localizePath } from "@/lib/i18n/paths";
+import { DEFAULT_LOCALE } from "@/lib/i18n/config";
 
 export const FALLBACK_BASE_URL = "http://localhost:3000";
 
@@ -25,16 +27,38 @@ export type SitemapData = {
 /**
  * Rutas estáticas + `/${slug}` (páginas CMS) + `/blog/${slug}` + `/shop/${slug}`.
  * Excluye slugs reservados defensivamente (la query ya filtra drafts).
+ *
+ * i18n (Fase K, §7): `opts.alternates` duplica cada entrada con su variante
+ * `/en/*` y ambas declaran `alternates.languages` (x-default → es). Ausente o
+ * false → salida idéntica a la pre-i18n (retrocompat).
  */
-export function buildSitemap(baseUrl: string, data: SitemapData): MetadataRoute.Sitemap {
+export function buildSitemap(
+  baseUrl: string,
+  data: SitemapData,
+  opts?: { alternates?: boolean },
+): MetadataRoute.Sitemap {
+  const dual = opts?.alternates === true;
   const urls = new Set<string>();
   const entries: MetadataRoute.Sitemap = [];
 
   const add = (path: string, lastModified?: Date) => {
-    const url = new URL(path, baseUrl).toString();
-    if (urls.has(url)) return;
-    urls.add(url);
-    entries.push(lastModified ? { url, lastModified } : { url });
+    const paths = dual ? [path, localizePath(path, "en")] : [path];
+    let languages: Record<string, string> | undefined;
+    if (dual) {
+      const es = new URL(localizePath(path, DEFAULT_LOCALE), baseUrl).toString();
+      const en = new URL(localizePath(path, "en"), baseUrl).toString();
+      languages = { es, en, "x-default": es };
+    }
+    for (const entryPath of paths) {
+      const url = new URL(entryPath, baseUrl).toString();
+      if (urls.has(url)) continue;
+      urls.add(url);
+      const entry: MetadataRoute.Sitemap[number] = lastModified
+        ? { url, lastModified }
+        : { url };
+      if (languages) entry.alternates = { languages };
+      entries.push(entry);
+    }
   };
 
   for (const path of STATIC_PATHS) add(path);

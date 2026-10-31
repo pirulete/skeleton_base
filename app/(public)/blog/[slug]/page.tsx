@@ -4,6 +4,8 @@ import { notFound } from "next/navigation"
 
 import { getCachedPosts } from "@/lib/marketing/cache"
 import { postContentSchema } from "@/lib/marketing/schemas"
+import { localizedAlternates, ogLocale } from "@/lib/i18n/seo"
+import { getLocale } from "@/lib/i18n/server"
 
 export const dynamic = "force-dynamic"
 import { Section } from "@/components/ui/section"
@@ -15,17 +17,21 @@ type Params = { params: Promise<{ slug: string }> }
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
-  const post = (await getCachedPosts(100)).find((p) => p.slug === slug)
+  const locale = await getLocale()
+  const post = (await getCachedPosts(100, locale)).find((p) => p.slug === slug)
   if (!post) return {}
   return {
     title: post.title,
     description: post.excerpt ?? undefined,
+    alternates: localizedAlternates(`/blog/${slug}`, locale),
+    openGraph: { locale: ogLocale(locale) },
   }
 }
 
 export default async function BlogPostPage({ params }: Params) {
   const { slug } = await params
-  const post = (await getCachedPosts(100)).find((p) => p.slug === slug)
+  const locale = await getLocale()
+  const post = (await getCachedPosts(100, locale)).find((p) => p.slug === slug)
 
   if (!post) {
     notFound()
