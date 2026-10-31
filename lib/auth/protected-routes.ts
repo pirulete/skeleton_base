@@ -127,6 +127,22 @@ export const routeProtection = {
     description: 'Reordena secciones de página',
     audit: 'auditUpdate(marketing_page, sortOrders)',
   },
+  'POST /api/admin/marketing/pages/[id]/draft/publish': {
+    guard: 'guardAdmin',
+    capability: 'marketing.content',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
+    description: 'Publica el borrador de la página (promoteDraft, idempotente)',
+    audit: 'auditUpdate(marketing_page_draft, publish)',
+  },
+  'POST /api/admin/marketing/pages/[id]/draft/discard': {
+    guard: 'guardAdmin',
+    capability: 'marketing.content',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
+    description: 'Descarta el borrador de la página (idempotente, sin revalidar)',
+    audit: 'auditDelete(marketing_page_draft, discard)',
+  },
   'GET /api/admin/marketing/blog': {
     guard: 'guardAdmin',
     capability: 'marketing.content',

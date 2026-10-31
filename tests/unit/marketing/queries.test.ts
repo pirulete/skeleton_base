@@ -162,11 +162,11 @@ describe("sections queries", () => {
     expect(db.insert).toHaveBeenCalled();
   });
 
-  it("listSectionsByPage ordena por sortOrder asc", async () => {
+  it("listSectionsByPage ordena por sortOrder asc con tiebreak determinista (createdAt, id)", async () => {
     (db.query.marketingSections.findMany as jest.Mock).mockResolvedValue([]);
     await listSectionsByPage("p1");
     expect(db.query.marketingSections.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ orderBy: [expect.anything()] })
+      expect.objectContaining({ orderBy: [expect.anything(), expect.anything(), expect.anything()] })
     );
   });
 

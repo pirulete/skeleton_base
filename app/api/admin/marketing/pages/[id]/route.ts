@@ -3,11 +3,15 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { guardAdmin } from "@/lib/auth/admin-guard";
 import { auditDelete, auditUpdate, extractRequestContext } from "@/lib/audit/helpers";
+import { db } from "@/lib/db";
 import {
+  clearDraft,
   countPublishedPages,
   deletePage,
   getPageById,
   getPageBySlug,
+  hasDraft,
+  listDraftSections,
   updatePage,
 } from "@/lib/db/queries/marketing";
 import { listSectionsByPage } from "@/lib/db/queries/marketing";
@@ -26,7 +30,9 @@ function homeGuardError(): NextResponse {
 
 /**
  * GET /api/admin/marketing/pages/[id]
- * Devuelve la página con sus secciones ordenadas.
+ * Devuelve la página con sus secciones ordenadas + flag `hasDraft`.
+ * O3: con borrador activo, `sections` son las filas DRAFT (el estado que ve el
+ * editor y el preview); sin borrador, las filas live (contrato previo intacto).
  */
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -39,9 +45,10 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     if (!page) {
       return NextResponse.json({ error: "Página no encontrada" }, { status: 404 });
     }
-    const sections = await listSectionsByPage(id);
+    const draftActive = await hasDraft(id);
+    const sections = draftActive ? await listDraftSections(id) : await listSectionsByPage(id);
 
-    return NextResponse.json({ page, sections }, { status: 200 });
+    return NextResponse.json({ page, sections, hasDraft: draftActive }, { status: 200 });
   } catch (error) {
     console.error("[admin/marketing/pages/[id]] Error en GET:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
@@ -82,7 +89,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
 
-    const page = await updatePage(id, validated);
+    // Fase J: despublicar con borrador activo → clearDraft en la MISMA tx del
+    // cambio de status (un borrador sin página publicada no tiene sentido).
+    const unpublishingWithDraft =
+      oldPage.status === "published" &&
+      validated.status === "draft" &&
+      Boolean(oldPage.draftStartedAt);
+
+    const page = unpublishingWithDraft
+      ? await db.transaction(async (tx) => {
+          const updated = await updatePage(id, validated, tx);
+          await clearDraft(id, tx);
+          return updated;
+        })
+      : await updatePage(id, validated);
 
     await auditUpdate(
       "marketing_page",
@@ -91,6 +111,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       validated as unknown as Record<string, any>,
       { userId: session!.user.id, ...extractRequestContext(request) }
     );
+
+    if (unpublishingWithDraft) {
+      await auditUpdate(
+        "marketing_page_draft",
+        id,
+        { hasDraft: true } as Record<string, any>,
+        { hasDraft: false } as Record<string, any>,
+        {
+          userId: session!.user.id,
+          ...extractRequestContext(request),
+          metadata: { action: "discard_on_unpublish", draft: false },
+        }
+      );
+    }
 
     const tags = new Set<string>([
       ...invalidateForEntity('page', oldPage.slug),

@@ -57,6 +57,13 @@
       "when": 1793405884516,
       "tag": "0007_tiny_mercury",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1793457671193,
+      "tag": "0008_fluffy_maddog",
+      "breakpoints": true
     }
   ]
 }

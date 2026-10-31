@@ -6,10 +6,15 @@ import { auditCreate, auditUpdate, extractRequestContext } from "@/lib/audit/hel
 import {
   createSection,
   getPageById,
+  hasDraft,
+  reorderDraftSections,
   reorderSections,
+  draftSectionIdsBelongToPage,
   sectionIdsBelongToPage,
+  upsertDraftSection,
 } from "@/lib/db/queries/marketing";
 import { BLOCK_TYPE_REGISTRY, parseBlockConfig, type BlockType } from "@/lib/marketing/schemas/blocks";
+import { auditDraftAutoCreate, resolveSectionsTarget, runDraftMutation } from "@/lib/marketing/draft-resolver";
 import { invalidateForEntity, revalidateMarketing } from "@/lib/marketing/cache";
 
 export const runtime = "nodejs";
@@ -29,6 +34,8 @@ const reorderSchema = z.object({
 /**
  * POST /api/admin/marketing/pages/[id]/sections
  * Agrega una sección a la página. Config validada contra el schema del blockType.
+ * Draft-aware (Fase J): en página published la escritura cae en el borrador
+ * (auto-init en la 1ª mutación) — flag aditivo `draft: true` en ese caso.
  */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -50,22 +57,43 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const section = await createSection(id, {
-      blockType: validated.blockType,
-      config: parsed.data,
-      sortOrder: validated.sortOrder ?? 0,
+    const target = resolveSectionsTarget(page, await hasDraft(id));
+    const { result: section, draft, autoInitSections } = await runDraftMutation(page, target, {
+      live: () =>
+        createSection(id, {
+          blockType: validated.blockType,
+          config: parsed.data,
+          sortOrder: validated.sortOrder ?? 0,
+        }),
+      draft: (tx) =>
+        upsertDraftSection(
+          id,
+          { blockType: validated.blockType, config: parsed.data, sortOrder: validated.sortOrder ?? 0 },
+          tx
+        ),
     });
+
+    if (autoInitSections > 0) {
+      await auditDraftAutoCreate(id, autoInitSections, {
+        userId: session!.user.id,
+        ...extractRequestContext(request),
+      });
+    }
 
     await auditCreate(
       "marketing_section",
       section.id,
       { blockType: validated.blockType, config: parsed.data } as Record<string, any>,
-      { userId: session!.user.id, ...extractRequestContext(request) }
+      {
+        userId: session!.user.id,
+        ...extractRequestContext(request),
+        ...(draft ? { metadata: { draft: true } } : {}),
+      }
     );
 
-    revalidateMarketing(invalidateForEntity('page', page.slug));
+    if (!draft) revalidateMarketing(invalidateForEntity('page', page.slug));
 
-    return NextResponse.json({ section }, { status: 201 });
+    return NextResponse.json({ section, ...(draft ? { draft: true } : {}) }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
@@ -78,6 +106,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 /**
  * PUT /api/admin/marketing/pages/[id]/sections
  * Reordena todas las secciones de la página (batch UPDATE con paso 1024).
+ * Draft-aware (Fase J): los ids se validan contra la tabla ACTIVA (draft si hay
+ * borrador, si no live) y el reorder cae en el destino que corresponda.
  */
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -94,24 +124,42 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const body = await request.json();
     const validated = reorderSchema.parse(body);
 
-    const knownIds = await sectionIdsBelongToPage(id, validated.sectionIds);
+    const target = resolveSectionsTarget(page, await hasDraft(id));
+    const knownIds =
+      target.mode === "draft"
+        ? await draftSectionIdsBelongToPage(id, validated.sectionIds)
+        : await sectionIdsBelongToPage(id, validated.sectionIds);
     if (knownIds.size !== validated.sectionIds.length) {
       return NextResponse.json({ error: "Algunas secciones no pertenecen a la página" }, { status: 400 });
     }
 
-    const sections = await reorderSections(id, validated.sectionIds);
+    const { result: sections, draft, autoInitSections } = await runDraftMutation(page, target, {
+      live: () => reorderSections(id, validated.sectionIds),
+      draft: (tx) => reorderDraftSections(id, validated.sectionIds, tx),
+    });
+
+    if (autoInitSections > 0) {
+      await auditDraftAutoCreate(id, autoInitSections, {
+        userId: session!.user.id,
+        ...extractRequestContext(request),
+      });
+    }
 
     await auditUpdate(
       "marketing_page",
       id,
       { sortOrders: [] } as Record<string, any>,
       { sortOrders: validated.sectionIds } as Record<string, any>,
-      { userId: session!.user.id, ...extractRequestContext(request), metadata: { action: 'reorder_sections' } }
+      {
+        userId: session!.user.id,
+        ...extractRequestContext(request),
+        metadata: { action: 'reorder_sections', ...(draft ? { draft: true } : {}) },
+      }
     );
 
-    revalidateMarketing(invalidateForEntity('page', page.slug));
+    if (!draft) revalidateMarketing(invalidateForEntity('page', page.slug));
 
-    return NextResponse.json({ sections }, { status: 200 });
+    return NextResponse.json({ sections, ...(draft ? { draft: true } : {}) }, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });

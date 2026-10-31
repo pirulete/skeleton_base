@@ -38,6 +38,7 @@ export const adminMarketingPaths = {
     get: {
       tags: ['Marketing Admin'],
       summary: 'Obtener página con secciones',
+      description: 'Flag aditivo hasDraft. Con hasDraft=true, `sections` son las filas del BORRADOR (estado activo que trabajan editor y preview); sin borrador, las filas live.',
       security: [{ bearerAuth: [] }],
       parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
       responses: {
@@ -48,6 +49,7 @@ export const adminMarketingPaths = {
     patch: {
       tags: ['Marketing Admin'],
       summary: 'Actualizar página',
+      description: 'Al despublicar (status→draft) con borrador activo, el borrador se descarta en la misma transacción (audit marketing_page_draft discard_on_unpublish).',
       security: [{ bearerAuth: [] }],
       parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/PagePatchInput' } } } },
@@ -73,6 +75,7 @@ export const adminMarketingPaths = {
     post: {
       tags: ['Marketing Admin'],
       summary: 'Agregar sección',
+      description: 'Draft-aware (Fase J): en página published la escritura cae en el borrador (auto-init en la 1ª mutación) con flag aditivo draft=true; en página draft escribe en live (sin flag, byte-igual).',
       security: [{ bearerAuth: [] }],
       parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
       requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/SectionInput' } } } },
@@ -85,7 +88,7 @@ export const adminMarketingPaths = {
     put: {
       tags: ['Marketing Admin'],
       summary: 'Reordenar secciones',
-      description: 'Body: { sectionIds: string[] } (orden completo). SortOrders con paso 1024.',
+      description: 'Body: { sectionIds: string[] } (orden completo). SortOrders con paso 1024. Draft-aware: los ids se validan contra la tabla activa (draft si hay borrador); flag aditivo draft=true si el reorder cayó en el borrador.',
       security: [{ bearerAuth: [] }],
       parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
       requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['sectionIds'], properties: { sectionIds: { type: 'array', items: { type: 'string', format: 'uuid' } } } } } } },
@@ -99,6 +102,7 @@ export const adminMarketingPaths = {
     patch: {
       tags: ['Marketing Admin'],
       summary: 'Actualizar sección',
+      description: 'Draft-aware (Fase J): edita la fila draft activa si hay borrador (flag aditivo draft=true), si no la live. 404 scope de página.',
       security: [{ bearerAuth: [] }],
       parameters: [
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
@@ -114,6 +118,7 @@ export const adminMarketingPaths = {
     delete: {
       tags: ['Marketing Admin'],
       summary: 'Eliminar sección',
+      description: 'Draft-aware (Fase J): borra la fila draft activa si hay borrador (flag aditivo draft=true), si no la live. 404 scope de página.',
       security: [{ bearerAuth: [] }],
       parameters: [
         { name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } },
@@ -122,6 +127,36 @@ export const adminMarketingPaths = {
       responses: {
         '200': { description: 'Sección eliminada' },
         '404': { description: 'Página o sección no encontrada' },
+      },
+    },
+  },
+  '/api/admin/marketing/pages/{id}/draft/publish': {
+    post: {
+      tags: ['Marketing Admin'],
+      summary: 'Publicar borrador (promoteDraft)',
+      description: 'Promueve el borrador a live en una transacción (uuids live preservados). Idempotente: sin borrador → promoted=false. Revalida la caché pública y audita solo si promoted, post-commit. Sin 409 (FOR UPDATE serializa publishes).',
+      security: [{ bearerAuth: [] }],
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      responses: {
+        '200': { description: 'Borrador promovido o no-op idempotente', content: { 'application/json': { schema: { $ref: '#/components/schemas/DraftPublishResponse' } } } },
+        '401': { description: 'No autenticado' },
+        '403': { description: 'Sin capability marketing.content' },
+        '404': { description: 'Página no existe' },
+      },
+    },
+  },
+  '/api/admin/marketing/pages/{id}/draft/discard': {
+    post: {
+      tags: ['Marketing Admin'],
+      summary: 'Descartar borrador',
+      description: 'Borra el borrador (el live no se toca → cero revalidación). Idempotente: sin borrador → 200 igual. Audita solo si descartó, post-commit.',
+      security: [{ bearerAuth: [] }],
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      responses: {
+        '200': { description: 'Borrador descartado (o ya ausente)', content: { 'application/json': { schema: { $ref: '#/components/schemas/DraftDiscardResponse' } } } },
+        '401': { description: 'No autenticado' },
+        '403': { description: 'Sin capability marketing.content' },
+        '404': { description: 'Página no existe' },
       },
     },
   },

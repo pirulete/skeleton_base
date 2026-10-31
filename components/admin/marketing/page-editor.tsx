@@ -5,6 +5,7 @@
  * Editar: campos SEO de la página + SectionStack (DnD + config).
  * Preview: iframe same-origin a /preview/{id} (estado persistido en DB)
  * con badge "Borrador" en la chrome del editor (D4 — paridad total del iframe).
+ * Fase J: banner "Publicar/Descartar borrador" para páginas published con draft activo.
  */
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,6 +14,10 @@ import { ArrowLeft, ExternalLink, Save } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,9 +37,11 @@ export type PageEditorProps = {
     status: "draft" | "published";
   };
   sections: SectionRow[];
+  /** Borrador activo (Fase J). Aditivo/opcional para retrocompat con callers existentes. */
+  hasDraft?: boolean;
 };
 
-export function PageEditor({ page: initial, sections: initialSections }: PageEditorProps) {
+export function PageEditor({ page: initial, sections: initialSections, hasDraft: initialHasDraft = false }: PageEditorProps) {
   const router = useRouter();
   const [page, setPage] = useState(initial);
   const [sections, setSections] = useState<SectionRow[]>(initialSections);
@@ -42,6 +49,10 @@ export function PageEditor({ page: initial, sections: initialSections }: PageEdi
   const [syncedSections, setSyncedSections] = useState<SectionRow[]>(initialSections);
   const [previewVersion, setPreviewVersion] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Fase J: borrador activo de una página published (banner Publicar/Descartar).
+  const [hasDraft, setHasDraft] = useState(initialHasDraft);
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
 
   const isDirty = JSON.stringify(sections) !== JSON.stringify(syncedSections);
 
@@ -50,6 +61,8 @@ export function PageEditor({ page: initial, sections: initialSections }: PageEdi
     if (opts?.persisted !== false) {
       setSyncedSections(next);
       setPreviewVersion(Date.now());
+      // Toda persist sobre página published cae en el borrador (auto-init) → reflejarlo.
+      if (page.status === "published") setHasDraft(true);
     }
   };
 
@@ -85,6 +98,39 @@ export function PageEditor({ page: initial, sections: initialSections }: PageEdi
     }
   };
 
+  const publishDraft = async () => {
+    setDraftBusy(true);
+    try {
+      const res = await fetch(`/api/admin/marketing/pages/${page.id}/draft/publish`, { method: "POST" });
+      if (!res.ok) throw new Error(await apiError(res));
+      setHasDraft(false);
+      setPreviewVersion(Date.now()); // el preview ahora muestra el estado live
+      toast.success("Borrador publicado");
+      router.refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Error al publicar el borrador");
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  const discardDraft = async () => {
+    setDraftBusy(true);
+    try {
+      const res = await fetch(`/api/admin/marketing/pages/${page.id}/draft/discard`, { method: "POST" });
+      if (!res.ok) throw new Error(await apiError(res));
+      setHasDraft(false);
+      setDiscardOpen(false);
+      setPreviewVersion(Date.now());
+      toast.success("Borrador descartado");
+      router.refresh(); // el server re-swappea las secciones a las filas live
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Error al descartar el borrador");
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -115,6 +161,22 @@ export function PageEditor({ page: initial, sections: initialSections }: PageEdi
           </Button>
         </div>
       </div>
+
+      {hasDraft && page.status === "published" && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3">
+          <p className="text-sm text-amber-600 dark:text-amber-400">
+            Tienes un borrador sin publicar — los cambios no se ven en la página pública.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={publishDraft} disabled={draftBusy}>
+              Publicar borrador
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setDiscardOpen(true)} disabled={draftBusy}>
+              Descartar
+            </Button>
+          </div>
+        </div>
+      )}
 
       <Tabs defaultValue="edit">
         <TabsList>
@@ -174,6 +236,24 @@ export function PageEditor({ page: initial, sections: initialSections }: PageEdi
           </p>
         </TabsContent>
       </Tabs>
+
+      <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Descartar el borrador?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se perderán los cambios sin publicar de «{page.title}» y la página pública
+              mantendrá su versión actual. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={draftBusy}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void discardDraft()} disabled={draftBusy} className="bg-destructive text-white hover:bg-destructive/90">
+              Descartar borrador
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

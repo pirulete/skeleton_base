@@ -89,8 +89,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "marketing"
+    },
+    {
+      "changeId": "2026-10-31-drafts-cms",
+      "timestamp": "2026-10-31T16:44:01.814Z",
+      "iterations": 1,
+      "gatesFailed": 0,
+      "loopDurationMs": 318701,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "marketing"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-10-31T14:22:49.368Z"
+  "updatedAt": "2026-10-31T16:44:01.815Z"
 }

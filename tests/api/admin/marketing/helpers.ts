@@ -116,3 +116,16 @@ export async function contactTableReady(): Promise<boolean> {
     return false;
   }
 }
+
+/** True si la migración 0008 está apply (marketing_section_drafts existe). */
+export async function draftsTableReady(): Promise<boolean> {
+  try {
+    const { rows } = await getPool().query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_name = 'marketing_section_drafts' AND column_name = 'page_id'`
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}

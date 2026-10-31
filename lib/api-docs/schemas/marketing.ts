@@ -30,7 +30,38 @@ export const marketingSchemas = {
     type: 'object',
     properties: {
       page: { $ref: '#/components/schemas/PageDto' },
-      sections: { type: 'array', items: { $ref: '#/components/schemas/SectionDto' } },
+      sections: {
+        type: 'array',
+        items: { $ref: '#/components/schemas/SectionDto' },
+        description: 'Filas draft cuando hasDraft=true (estado activo del editor); filas live cuando hasDraft=false.',
+      },
+      hasDraft: {
+        type: 'boolean',
+        description: 'true si la página tiene borrador activo (marketing_pages.draft_started_at seteado)',
+      },
+    },
+  },
+  DraftPublishResponse: {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean', enum: [true] },
+      hasDraft: { type: 'boolean', enum: [false] },
+      promoted: {
+        type: 'boolean',
+        description: 'false = no-op idempotente (no había borrador) — sin audit ni revalidación',
+      },
+      // Conteo del promote: secciones live actualizadas / creadas / eliminadas.
+      stats: {
+        type: 'object',
+        properties: { updated: { type: 'integer' }, created: { type: 'integer' }, removed: { type: 'integer' } },
+      },
+    },
+  },
+  DraftDiscardResponse: {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean', enum: [true] },
+      hasDraft: { type: 'boolean', enum: [false] },
     },
   },
   PostDto: {

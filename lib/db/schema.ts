@@ -87,6 +87,11 @@ export const marketingPages = pgTable("marketing_pages", {
   seoDescription: text("seo_description"),
   status: marketingStatusEnum("status").notNull().default('draft'),
   sortOrder: integer("sort_order").notNull().default(0),
+  // Borrador versionado por página (change 2026-10-31-drafts-cms, §1.2):
+  // estado de PÁGINA, no de filas → "borrador vacío" ≠ "sin borrador"
+  // (hasDraft ⇔ draft_started_at IS NOT NULL; evita que borrar todas las
+  // secciones del borrador resucite el live).
+  draftStartedAt: timestamp("draft_started_at"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -101,6 +106,29 @@ export const marketingSections = pgTable("marketing_sections", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 }, (table) => [
   index("marketing_sections_page_sort_idx").on(table.pageId, table.sortOrder),
+]);
+
+/**
+ * Borrador de secciones por página (tabla espejo — technical-design §1.1).
+ * Expand-only: NO toca marketing_sections (uuids live estables — invariante
+ * preservado para futuro i18n). Las filas copiadas reutilizan el MISMO uuid
+ * de la sección live como PK (tablas distintas → sin conflicto) y `sectionId`
+ * guarda el vínculo de identidad (null = sección nueva solo-draft).
+ * El promote hace UPDATE in-place de las filas live mapeadas → el uuid live
+ * nunca cambia.
+ */
+export const marketingSectionDrafts = pgTable("marketing_section_drafts", {
+  id: uuid("id").primaryKey(),                       // copia: MISMO uuid que la sección live; nueva en draft: uuid nuevo
+  pageId: uuid("page_id").notNull().references(() => marketingPages.id, { onDelete: "cascade" }),
+  sectionId: uuid("section_id").references(() => marketingSections.id, { onDelete: "set null" }), // identidad → live (null = solo-draft)
+  blockType: marketingBlockTypeEnum("block_type").notNull(),
+  config: jsonb("config").notNull(),
+  sortOrder: integer("sort_order").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("marketing_section_drafts_page_sort_idx").on(table.pageId, table.sortOrder),
+  uniqueIndex("marketing_section_drafts_page_section_idx").on(table.pageId, table.sectionId),
 ]);
 
 export const marketingPosts = pgTable("marketing_posts", {
@@ -173,12 +201,24 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
 
 export const marketingPagesRelations = relations(marketingPages, ({ many }) => ({
   sections: many(marketingSections),
+  draftSections: many(marketingSectionDrafts),
 }));
 
 export const marketingSectionsRelations = relations(marketingSections, ({ one }) => ({
   page: one(marketingPages, {
     fields: [marketingSections.pageId],
     references: [marketingPages.id],
+  }),
+}));
+
+export const marketingSectionDraftsRelations = relations(marketingSectionDrafts, ({ one }) => ({
+  page: one(marketingPages, {
+    fields: [marketingSectionDrafts.pageId],
+    references: [marketingPages.id],
+  }),
+  section: one(marketingSections, {
+    fields: [marketingSectionDrafts.sectionId],
+    references: [marketingSections.id],
   }),
 }));
 

@@ -19,7 +19,9 @@ export async function getSectionById(id: string) {
 export async function listSectionsByPage(pageId: string) {
   return await db.query.marketingSections.findMany({
     where: eq(marketingSections.pageId, pageId),
-    orderBy: [asc(marketingSections.sortOrder)],
+    // Orden determinista (patrón galleries: sortOrder, createdAt) + id como
+    // tiebreak final: un INSERT multi-fila comparte now() → createdAt empatado.
+    orderBy: [asc(marketingSections.sortOrder), asc(marketingSections.createdAt), asc(marketingSections.id)],
   });
 }
 

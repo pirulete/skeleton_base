@@ -1,5 +1,49 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase J — Borradores versionados del CMS — 2026-10-31
+
+> status: released
+> release: v0.2
+> date: 2026-10-31
+> change_id: 2026-10-31-drafts-cms
+> module: marketing
+> tags: [cms, drafts, db, api, ui]
+
+### Problema
+
+Editar una página publicada mutaba `marketing_sections` directo: cualquier guardado se volvía visible de inmediato en el sitio público, sin forma de preparar cambios sin publicarlos ni de descartarlos. Se necesitaba un borrador por página con publicación explícita y atómica (publish/discard), sin romper los contratos existentes del CMS.
+
+### Solución Implementada
+
+- **DB (C1, @db-engineer)**: tabla espejo `marketing_section_drafts` (id-equality: la fila draft reutiliza el uuid live como `id` y lo guarda en `section_id` FK→marketing_sections SET NULL; `marketing_sections` queda INTACTA) + columna `marketing_pages.draft_started_at` (distingue "borrador vacío" de "sin borrador"); migración `drizzle/0008_fluffy_maddog.sql` expand-only **sin apply** (convención sin DATABASE_URL); 11 queries puras en `lib/db/queries/marketing/drafts.ts` (hasDraft/initDraftFromLive/list/get/upsert/delete/reorder/belong/clear/promote/discard — `promoteDraft` en UNA tx con `FOR UPDATE`, uuids live preservados); `updatePage(id, data, tx?)`.
+- **Resolver (A)**: `lib/marketing/draft-resolver.ts` — `resolveSectionsTarget` (draft→live byte-igual; published sin borrador→live+autoInit; published con borrador→draft) + `runDraftMutation` (live puro sin tx; auto-init/draft en UNA tx) + `auditDraftAutoCreate` post-commit (entidad `marketing_page_draft`, nunca lanza). **O1 aplicado**: el auto-init lockea la página `FOR UPDATE` como PRIMERA statement de la tx (orden estricto página→drafts→sections, anti-deadlock vs publish concurrente).
+- **Handlers draft-aware (B)**: POST/PUT de `pages/id/sections` y PATCH/DELETE de `pages/id/sections/sectionId` envueltos en `runDraftMutation` (PUT valida ids contra la tabla ACTIVA; PATCH/DELETE con 404 scope de página sobre el borrador); regla única de revalidación (`draft === false` ⇔ revalida); audit existente + metadata aditiva `{ draft: true }`; flag `draft: true` aditivo en respuestas (byte-igual sin borrador). `GET /api/admin/marketing/pages/id` devuelve `hasDraft` y, con borrador activo, las filas draft en `sections` (O2/O3 — explicitado en api-docs). `PATCH /api/admin/marketing/pages/id` al despublicar con borrador ejecuta `clearDraft` en la MISMA tx (audit `discard_on_unpublish`).
+- **Endpoints nuevos (B)**: `POST /api/admin/marketing/pages/id/draft/publish` (`guardAdmin` con `marketing.content` → `promoteDraft` idempotente sin 409 — FOR UPDATE serializa — respuesta con `promoted`+`stats`; audit `marketing_page_draft` UPDATE y revalidación SOLO si `promoted` y post-commit) y `POST /api/admin/marketing/pages/id/draft/discard` (mismo guard; `discardDraft` idempotente; audit DELETE post-commit solo si descartó; **cero revalidación** — la pública nunca cambió).
+- **UI (C)**: `page-editor.tsx` — banner amber "Tienes un borrador sin publicar" (solo published+hasDraft) con "Publicar borrador" y "Descartar" (AlertDialog de confirmación, Sonner, `draftBusy`); `setHasDraft(true)` en cada persist sobre página published (auto-init reflejado sin poll). El server component del editor (`app/admin/marketing/pages/[id]/page.tsx`) swappea secciones a draft cuando hay borrador (O2) y pasa `hasDraft`. `app/(public)/preview/[id]/page.tsx` draft-aware: query post-guards, badge sticky "Borrador — no publicado" (distinto de "Borrador" de status draft) y render de las filas draft.
+- **api-docs (C)**: 2 paths nuevos (publish/discard: 200/401/403/404) + schemas `DraftPublishResponse`/`DraftDiscardResponse` + `hasDraft` en `PageWithSections` + descripciones draft-aware en las ops de secciones (O3: `sections` son las filas draft cuando `hasDraft`).
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/marketing/draft-resolver.ts`, `lib/db/queries/marketing/drafts.ts`, `app/api/admin/marketing/pages/[id]/draft/publish/route.ts`, `app/api/admin/marketing/pages/[id]/draft/discard/route.ts`, `drizzle/0008_fluffy_maddog.sql`, `drizzle/meta/0008_snapshot.json`
+- **Editados**: `lib/db/schema.ts` (tabla + columna + relations), `lib/db/queries/marketing/pages.ts` (tx opcional), `lib/db/queries/marketing/index.ts`, `app/api/admin/marketing/pages/[id]/route.ts`, `app/api/admin/marketing/pages/[id]/sections/route.ts`, `app/api/admin/marketing/pages/[id]/sections/[sectionId]/route.ts`, `app/admin/marketing/pages/[id]/page.tsx`, `components/admin/marketing/page-editor.tsx`, `app/(public)/preview/[id]/page.tsx`, `lib/api-docs/paths/admin-marketing.ts`, `lib/api-docs/schemas/marketing.ts`, `lib/auth/protected-routes.ts`, `drizzle/meta/_journal.json`, `FEATURES.md`, `ARCHITECTURE.md`
+- **Sin cambios explícitos**: `listPublishedPages`/`getCachedPublishedPages` (regresión cavour prohibida — sitemap/[slug]/home los necesitan), enum `marketing_block_type`/block types (drift guard intacto), dependencias, `next.config.mjs`
+
+### Tests
+
+- Unit: `tests/unit/draft-resolver.test.ts` (modos, `draft === false` ⇔ revalida, O1 lock primero, auditDraftAutoCreate post-commit que nunca lanza) + `tests/unit/db/marketing-drafts.test.ts` (22 tests de las 11 queries con db mockeado). Los 625+ tests existentes pasan sin cambios (camino `status=draft` byte-igual — verificado contra `pages-happy.spec.ts`).
+- API (Playwright): `tests/api/admin/marketing/pages-draft-guard.spec.ts` (401 sin sesión, 403 USER, 404 IDOR publish/discard, 404 sección ajena + 400 reorder sobre draft) y `tests/api/admin/marketing/pages-draft-happy.spec.ts` (SQL real: editar→sections intacto+drafts llenos+draft_started_at→publish→live reflejado con uuids preservados+draft limpio→audits `draft_auto_created`/`draft_published` con userId correcto→publish idempotente sin audit nuevo→discard sin efecto público→despublicar limpia draft en la misma tx). Skips ambientales documentados (sin `DATABASE_URL` / migración 0008 sin apply).
+- E2E (Playwright): `tests/e2e/cms-draft-publish.spec.ts` — editar→banner→preview borrador ≠ live→publicar→visible en el público; editar→descartar con AlertDialog→live intacto. Skips ambientales documentados.
+
+### Iteración de fix (@qa-fix, 2026-10-31) — B1/B2 del release-report
+
+- **B1 (test-only)**: slug único por test en `cms-draft-publish.spec.ts` (`${SUFFIX}-publish` / `${SUFFIX}-discard`) → tags de caché `pages:<slug>` herméticos por test; el `cleanupMarketing` por prefijo cubre ambos.
+- **B2 (query + test)**: tiebreak determinista `sort_order, created_at, id` en las 5 queries de listado de secciones (patrón galleries + `id` para empates de `now()` en INSERT multi-fila): `listSectionsByPage`, `initDraftFromLive`, `listDraftSections` y drafts/live de `promoteDraft`; el SQL crudo de `pages-draft-happy.spec.ts` usa los mismos tiebreaks. Cierra el riesgo de orden de secciones empatadas.
+- Suffix aleatorio en ambos specs de drafts (colisión `Date.now()` entre workers de `--repeat-each`). Detalle: `production_artifacts/2026-10-31-drafts-cms/repair-report.md`.
+
+### Pendientes de DB
+
+- Migración `drizzle/0008_fluffy_maddog.sql` **sin apply** (falta `DATABASE_URL`): ejecutar `DATABASE_URL="..." pnpm run db:migrate` y verificar `marketing_section_drafts` + `marketing_pages.draft_started_at` vía `information_schema.columns` (comandos exactos en `production_artifacts/2026-10-31-drafts-cms/migration-notes.md`). Hasta entonces, los specs API/E2E de borradores se saltan limpio (skip ambiental documentado).
+
 ## ✨ Fase I — Preview real del CMS admin con iframe — 2026-10-31
 
 > status: released

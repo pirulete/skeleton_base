@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { marketingPages, marketingSections, marketingStatusEnum } from "@/lib/db/schema";
+import type { DbLike } from "./drafts";
 
 export type MarketingPageInsert = typeof marketingPages.$inferInsert;
 export type MarketingPage = typeof marketingPages.$inferSelect;
@@ -61,8 +62,11 @@ export async function listPages() {
   return rows;
 }
 
-export async function updatePage(id: string, data: Partial<MarketingPageInsert>) {
-  const [row] = await db
+// tx opcional (technical-design §2): D4 (status→draft) ejecuta el update
+// DENTRO de la misma tx de clearDraft.
+export async function updatePage(id: string, data: Partial<MarketingPageInsert>, tx?: DbLike) {
+  const exec = tx ?? db;
+  const [row] = await exec
     .update(marketingPages)
     .set({ ...data, updatedAt: new Date() })
     .where(eq(marketingPages.id, id))
