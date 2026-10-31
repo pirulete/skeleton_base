@@ -1,5 +1,39 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase I — Preview real del CMS admin con iframe — 2026-10-31
+
+> status: released
+> release: v0.2
+> date: 2026-10-31
+> change_id: 2026-10-31-preview-real
+> module: marketing
+> tags: [cms, preview, ui, security]
+
+### Problema
+
+El tab Preview del editor de páginas renderizaba los blocks con `BlockRenderer` inline (mock del sitio, sin header/footer ni layout real, sin estilos globales) → los editores no veían lo que vería el visitante y no podían revisar un borrador fuera del editor. Tampoco existía forma de abrir una página draft en una pestaña (el botón "Ver página" solo aplicaba a published y `/[slug]` filtra drafts).
+
+### Solución Implementada
+
+- **Ruta preview (C1)**: `app/(public)/preview/[id]/page.tsx` — page route RSC con **guard 404 sin redirect** (invariante `UUID_RE → getPageById → canAccessPreview(ACTIVE + admin.access) → validateAdmin()` como defensa en profundidad, duplicado en `generateMetadata` para preservar el hard 404 antes del boundary de streaming), `force-dynamic`, `robots noindex`, layout `(public)` real (header/footer) + `listSectionsByPage` → `<SectionBlock>` (mismo shape que `/{slug}`; drafts se renderizan para admins — ese es el valor). Nunca 401/403/3xx; fallback documentado: soft-404 (200 + noindex, sin contenido protegido).
+- **Reserved slug (C2)**: `"preview"` en `RESERVED_SLUGS` — defensa doble con la ruta estática (schema → 400, sitemap excluido, `/[slug]` → notFound).
+- **Editor (C3)**: tab Preview reescrito — chrome "Vista temporal" + badge **"Borrador"** iff `status==='draft'` (fuera del iframe: paridad total, D4) + link "Abrir en pestaña" + banner dirty honesto (`syncedSections` vs `sections`) + **`PreviewFrame`** (iframe same-origin a `/preview/{id}?v=`, viewports 1440/834/390 con `transform: scale` + `ResizeObserver`, gate `scale > 0`). `?v=` = cache-bust de navegador que se incrementa en cada persist (`handleSectionsChange`, `savePage`). Se eliminó el render inline `BlockRenderer` del tab (cambio intencional: los errores por bloque siguen visibles en el SectionEditorDialog).
+- **Secciones (C4)**: `onSectionsChange(next, opts?)` con `persisted:false` solo en el reorder optimista (firma retrocompatible; éxito/rollback/create/update/delete usan default persistido → sin falsos dirty).
+- **Helper + botones (C5)**: `lib/marketing/public-href.ts` (puro: draft → `/preview/{id}`, published → `/` si `home` else `/{slug}`) + botón "Ver página" en `page-list.tsx` (drafts **activos** a `/preview/{id}`, divergencia documentada con latampay) y en el header del editor (solo published).
+- **Seguridad**: `X-Frame-Options: DENY → SAMEORIGIN` en `next.config.mjs` (aprobado; cross-origin sigue bloqueado; CSP sin `frame-ancestors`, `frame-src 'self'` ya presente; reversible en 1 línea).
+
+### Archivos Modificados
+
+- **Nuevos**: `app/(public)/preview/[id]/page.tsx`, `lib/marketing/public-href.ts`
+- **Editados**: `lib/marketing/reserved-slugs.ts`, `components/admin/marketing/page-editor.tsx`, `components/admin/marketing/section-stack.tsx`, `components/admin/marketing/page-list.tsx`, `next.config.mjs` (XFO), `FEATURES.md`, `ARCHITECTURE.md`
+- **Sin cambios explícitos**: `lib/api-docs/spec.ts` (0 endpoints nuevos — page route RSC, no endpoint), DB/schema/queries (0 migraciones), `auth.ts`/`lib/auth/*` (solo consumo), `lib/auth/protected-routes.ts`, CSP
+
+### Tests
+
+- Unit: `tests/unit/marketing/public-href.test.ts` (AC1: published/draft/`home`→`/`), `tests/unit/marketing/schemas.test.ts` (+`isReservedSlug("preview")` AC6), `tests/unit/marketing/page-editor-preview.test.tsx` (jsdom + RTL con mocks O1: `next/navigation`, SectionStack, `ResizeObserver` stub; dirty banner optimista≠persistido, badge draft/published, iframe `?v=`, link).
+- API (Playwright): `tests/api/admin/preview-guard.spec.ts` — 200 admin con hero + `<title>Preview:` + noindex / 404 anónimo / 404 USER / 404 id malformado / 404 id inexistente; jamás 3xx (`maxRedirects: 0`) ni contenido draft sin sesión; skips ambientales documentados (sin servidor / `DATABASE_URL`).
+- E2E (Playwright): `tests/e2e/admin-preview.spec.ts` — tab Preview con layout real dentro del frame (header + hero), badge "Borrador" → Publicar → ausente, toggle viewport 1440↔390, "Abrir en pestaña", refresh `?v=` tras reorder persist, público `/{slug}` intacto; skips ambientales documentados.
+
 ## ✨ Fase H — Sistema de galerías de CMS — 2026-10-30
 
 > status: released

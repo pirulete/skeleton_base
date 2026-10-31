@@ -212,6 +212,7 @@ describe("entidades", () => {
   it("isReservedSlug detecta reservados", () => {
     expect(isReservedSlug("home")).toBe(true);
     expect(isReservedSlug("admin")).toBe(true);
+    expect(isReservedSlug("preview")).toBe(true);
     expect(isReservedSlug("mi-pagina")).toBe(false);
   });
 

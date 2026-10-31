@@ -8,7 +8,11 @@ const securityHeaders = [
   },
   {
     key: 'X-Frame-Options',
-    value: 'DENY',
+    // I (2026-10-31-preview-real): DENY → SAMEORIGIN para el iframe same-origin del
+    // preview admin. Cross-origin sigue bloqueado (clickjacking externo intacto).
+    // Aprobado explícitamente en feature-spec. CSP no define frame-ancestors (único
+    // control es XFO). Evolución: frame-ancestors 'self' por ruta (Fase > I).
+    value: 'SAMEORIGIN',
   },
   {
     key: 'X-XSS-Protection',

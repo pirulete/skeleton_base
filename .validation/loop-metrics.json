@@ -79,8 +79,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "admin"
+    },
+    {
+      "changeId": "2026-10-31-preview-real",
+      "timestamp": "2026-10-31T14:22:49.367Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 5300677,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "marketing"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-10-31T12:17:12.708Z"
+  "updatedAt": "2026-10-31T14:22:49.368Z"
 }

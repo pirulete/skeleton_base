@@ -4,9 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { Plus, Pencil, Trash2, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { publicHref } from "@/lib/marketing/public-href";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
@@ -143,6 +144,11 @@ export function PageList() {
                       <Button variant="ghost" size="sm" asChild>
                         <Link href={`/admin/marketing/pages/${page.id}`} aria-label={`Editar ${page.title}`}>
                           <Pencil className="h-4 w-4" aria-hidden />
+                        </Link>
+                      </Button>
+                      <Button variant="ghost" size="sm" asChild>
+                        <Link href={publicHref(page)} target="_blank" rel="noopener noreferrer" aria-label={`Ver ${page.title}`}>
+                          <ExternalLink className="h-4 w-4" aria-hidden />
                         </Link>
                       </Button>
                       <Button variant="ghost" size="sm" onClick={() => toggleStatus(page)}>

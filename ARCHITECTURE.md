@@ -55,6 +55,7 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 ## Estructura de Carpetas
 
 - `app/(public)` — páginas públicas (landing, login, register, blog, shop, `/[slug]` dinámicas)
+  - `app/(public)/preview/[id]/` — preview real de páginas del CMS para admins (page route RSC: guard 404 sin redirect `UUID → exists → ACTIVE+admin.access → validateAdmin()`, `noindex`, `force-dynamic`; drafts visibles solo con sesión admin)
 - `app/(app)` — área privada autenticada (dashboard, settings, notifications)
 - `app/admin` — back-office (requiere `validateAdmin`)
   - `app/admin/marketing/` — CMS de marketing (pages, blog, products, categories, settings)
@@ -108,7 +109,7 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 - Las queries Drizzle (`lib/db/queries/marketing/*`) son puras y NO cachean.
 - La caché vive en `lib/marketing/cache.ts`: `unstable_cache` con tags (`pages:${slug}`, `pages:all`, `posts`, `products`, `settings`, `navigation`, `galleries:all`, `galleries:${key}`) y TTL fallback 300s.
 - Toda mutación admin revalida los tags de la entidad afectada vía `revalidateTag` (helper `invalidateForEntity`); invalidación manual: `POST /api/admin/marketing/revalidate`.
-- Slugs reservados para `/[slug]`: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings).
+- Slugs reservados para `/[slug]`: `lib/marketing/reserved-slugs.ts` (login, register, admin, api, blog, shop, dashboard, settings, home, preview).
 - Esquema de DB: enums `marketing_status` (draft/published) y `marketing_block_type` (11 block types — el undécimo es `gallery`, Fase H); tablas `marketing_pages`, `marketing_sections` (FK page cascade, índice page_id+sort_order), `marketing_posts`, `marketing_products` (FK categoría set null, índice category_id, `price` numeric → string en pg), `marketing_categories`, `marketing_settings` (PK key). Migración baseline: `drizzle/0000_*.sql`.
 
 ### SEO Técnico + Domain Settings (Fase E)
@@ -195,6 +196,7 @@ Mecanismo opcional (Q16 / `--domain-block <name>`) para agregar **domain blocks*
 - Guards en `lib/auth/admin-guard.ts`: `validateUser`, `validateAdmin`, `guardUser`, `guardAdmin`.
 - Toda mutación sensible debe auditarse vía `lib/audit/helpers.ts` (audit_logs).
 - Todo endpoint público requiere rate limit (`lib/rate-limit.ts`) + Cache-Control + security headers.
+- `X-Frame-Options: SAMEORIGIN` (global, `next.config.mjs`) — decidido en Fase I (2026-10-31-preview-real) para el iframe same-origin del preview admin (`/preview/[id]`): el framing cross-origin sigue bloqueado (clickjacking externo intacto); la CSP no define `frame-ancestors` (XFO es el único control de framing) y ya incluye `frame-src 'self'`. Evolución pendiente: `frame-ancestors 'self'` + XFO por ruta.
 - Todo endpoint admin requiere guard server-side + auditoría en mutaciones.
 - `lib/auth/protected-routes.ts` documenta el guard y estados permitidos por endpoint (referencia, no middleware automático).
 

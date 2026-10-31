@@ -13,6 +13,7 @@ export const RESERVED_SLUGS = [
   "dashboard",
   "settings",
   "home",
+  "preview",
 ] as const;
 
 const reservedSet = new Set<string>(RESERVED_SLUGS);

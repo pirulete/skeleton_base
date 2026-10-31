@@ -34,7 +34,8 @@ export function SectionStack({
   pageId: string;
   pageSlug: string;
   sections: SectionRow[];
-  onSectionsChange: (next: SectionRow[]) => void;
+  /** `persisted: false` = cambio aún no confirmado por la API (reorder optimista). Default: persistido. */
+  onSectionsChange: (next: SectionRow[], opts?: { persisted?: boolean }) => void;
 }) {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<SectionDraft | null>(null);
@@ -78,7 +79,7 @@ export function SectionStack({
   };
 
   const reorder = async (ordered: SectionRow[]) => {
-    onSectionsChange(ordered); // optimistic
+    onSectionsChange(ordered, { persisted: false }); // optimistic
     try {
       const res = await fetch(`/api/admin/marketing/pages/${pageId}/sections`, {
         method: "PUT",
