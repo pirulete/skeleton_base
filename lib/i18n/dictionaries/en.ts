@@ -31,9 +31,11 @@ export const en: Dictionary = {
     back: "Back",
     emailLabel: "Email",
     invalidData: "Invalid data",
+    passwordsMismatch: "Passwords do not match",
     networkError: "Could not connect. Please try again.",
     rateLimited: "Too many requests. Please try again later.",
     locked: "Account locked. Contact the administrator.",
+    generic: "Something went wrong. Please try again.",
     login: {
       title: "Sign in",
       description: "Access your account with your email and password.",

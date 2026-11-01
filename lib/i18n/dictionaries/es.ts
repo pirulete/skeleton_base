@@ -33,9 +33,11 @@ export const es = {
     back: "Volver",
     emailLabel: "Email",
     invalidData: "Datos inválidos",
+    passwordsMismatch: "Las contraseñas no coinciden",
     networkError: "No se pudo conectar. Inténtalo de nuevo.",
     rateLimited: "Demasiadas solicitudes. Inténtalo de nuevo más tarde.",
     locked: "Cuenta bloqueada. Contacta al administrador.",
+    generic: "Algo salió mal. Inténtalo de nuevo.",
     login: {
       title: "Iniciar sesión",
       description: "Accede a tu cuenta con tu email y contraseña.",

@@ -55,6 +55,20 @@ export const resetPasswordSchema = z.object({
 
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
 
+// Schema para forgot-password (Fase L, D1): espejo EXACTO del schema inline
+// del route app/api/auth/forgot-password (min 8, sin regex de complejidad).
+// El route es destructivo en 1 request (cambia pass → TEMPORARY → OTP).
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+  newPassword: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+  confirmPassword: z.string(),
+}).refine((data) => data.newPassword === data.confirmPassword, {
+  message: "Las contraseñas no coinciden",
+  path: ["confirmPassword"],
+})
+
+export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>
+
 // Schema para actualizar contraseña con token
 export const updatePasswordSchema = z.object({
   token: z.string(),
