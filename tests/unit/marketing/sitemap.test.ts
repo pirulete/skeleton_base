@@ -187,11 +187,11 @@ describe("app/sitemap — wrapper con caché (AC1, R1)", () => {
 });
 
 describe("buildRobots (AC2)", () => {
-  it("allow /, disallow admin/api/dashboard/settings y sitemap absoluto", () => {
+  it("allow /, disallow admin/api/dashboard/settings/api-docs y sitemap absoluto", () => {
     const result = buildRobots("https://acme.dev");
     expect(result.rules).toMatchObject({
       allow: "/",
-      disallow: ["/admin", "/api", "/dashboard", "/settings"],
+      disallow: ["/admin", "/api", "/dashboard", "/settings", "/api-docs"],
     });
     expect(result.sitemap).toBe("https://acme.dev/sitemap.xml");
   });

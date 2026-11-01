@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { FileText, Image as ImageIcon, Images, Languages, Layers, Mail, ScrollText, Users } from "lucide-react"
+import { FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
 import { redirectIfTermsPending } from "@/lib/auth/terms-guard"
 import { hasCapability } from "@/lib/auth/role-utils"
@@ -66,6 +66,15 @@ export default async function AdminLayout({
               >
                 <Users className="h-4 w-4" aria-hidden />
                 Usuarios
+              </Link>
+            )}
+            {hasCapability(session.user.role, "users.manage") && (
+              <Link
+                href="/admin/sessions"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <MonitorSmartphone className="h-4 w-4" aria-hidden />
+                Sesiones
               </Link>
             )}
             {hasCapability(session.user.role, "marketing.settings") && (

@@ -31,9 +31,14 @@
  *                     si el claim `stepUpVerifiedAt` no es fresco (lib/auth/step-up.ts)
  *   - terms:  403 TERMS_ACCEPTANCE_REQUIRED vía guardTermsAccepted (lib/auth/terms-guard.ts);
  *             el consumo real de Fase N es el redirect server-side en layouts (D7)
+ *
+ * Split Fase O (D13): el bloque marketing CMS vive en
+ * `protected-routes-marketing.ts` (seam de dominio, crece cada fase).
+ * La composición abajo mantiene `routeProtection` y `RouteKey` intactos.
  */
+import { marketingRouteProtection } from './protected-routes-marketing'
 
-export const routeProtection = {
+const baseRouteProtection = {
   // ─── PRIVATE (USER) ─────────────────────────────────────────────
   'GET /api/user/profile': {
     guard: 'guardUser',
@@ -103,210 +108,46 @@ export const routeProtection = {
     description: 'Lista audit_logs con filtros actor/action/from/to (cero mutaciones)',
   },
 
-  // ─── ADMIN MARKETING (CMS) — contenido: los 3 roles ─────────────
-  'GET /api/admin/marketing/pages': {
+  // ─── ADMIN SESSIONS — gestión de sesiones (Fase O, E4) ──────────
+  // D3: auto-revocación PERMITIDA — el admin puede revocar su propia
+  // sesión desde el panel (confirmación con texto explícito en la UI).
+  'GET /api/admin/sessions': {
     guard: 'guardAdmin',
-    capability: 'marketing.content',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Lista páginas de marketing (todos los status)',
+    roles: ['SUPER_ADMIN'],
+    description: 'Lista sesiones paginadas (leftJoin users, sin token en el select; status active|all)',
   },
-  'POST /api/admin/marketing/pages': {
+  'POST /api/admin/sessions/[id]/revoke': {
     guard: 'guardAdmin',
-    capability: 'marketing.content',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Crea página de marketing',
-    audit: 'auditCreate(marketing_page)',
+    roles: ['SUPER_ADMIN'],
+    description: 'Revoca 1 sesión (200 revoked:1 / 404 id inexistente / 400 uuid malformado). D3: sin bloqueo de auto-revocación',
+    audit: 'auditSessionsRevoked(session, batch)',
   },
-  'GET /api/admin/marketing/pages/[id]': {
+  'POST /api/admin/sessions/user/[userId]/revoke': {
     guard: 'guardAdmin',
-    capability: 'marketing.content',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Lee página + secciones (incluye draft)',
+    roles: ['SUPER_ADMIN'],
+    description: 'Revoca todas las sesiones de un usuario (200 revokedCount / 404 usuario inexistente). Audit batch único',
+    audit: 'auditSessionsRevoked(session, batch)',
   },
-  'PATCH /api/admin/marketing/pages/[id]': {
+  'GET /api/admin/session-settings': {
     guard: 'guardAdmin',
-    capability: 'marketing.content',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Actualiza página (slug/título/status)',
-    audit: 'auditUpdate(marketing_page)',
+    roles: ['SUPER_ADMIN'],
+    description: 'Lee el TTL global de sesión (fila session_config o fallback env; nunca throw)',
   },
-  'DELETE /api/admin/marketing/pages/[id]': {
+  'PUT /api/admin/session-settings': {
     guard: 'guardAdmin',
-    capability: 'marketing.content',
+    capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Elimina página',
-    audit: 'auditDelete(marketing_page)',
-  },
-  'POST /api/admin/marketing/pages/[id]/sections': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Crea sección en página',
-    audit: 'auditCreate(marketing_section)',
-  },
-  'PATCH /api/admin/marketing/pages/[id]/sections/[sectionId]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Actualiza sección (blockType/config)',
-    audit: 'auditUpdate(marketing_section)',
-  },
-  'DELETE /api/admin/marketing/pages/[id]/sections/[sectionId]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Elimina sección',
-    audit: 'auditDelete(marketing_section)',
-  },
-  'PUT /api/admin/marketing/pages/[id]/sections/reorder': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Reordena secciones de página',
-    audit: 'auditUpdate(marketing_page, sortOrders)',
-  },
-  'POST /api/admin/marketing/pages/[id]/draft/publish': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Publica el borrador de la página (promoteDraft, idempotente)',
-    audit: 'auditUpdate(marketing_page_draft, publish)',
-  },
-  'POST /api/admin/marketing/pages/[id]/draft/discard': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Descarta el borrador de la página (idempotente, sin revalidar)',
-    audit: 'auditDelete(marketing_page_draft, discard)',
-  },
-  'GET /api/admin/marketing/blog': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Lista posts (todos los status)',
-  },
-  'POST /api/admin/marketing/blog': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Crea post',
-    audit: 'auditCreate(marketing_post)',
-  },
-  'PATCH /api/admin/marketing/blog/[id]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Actualiza post (incluye publish/unpublish)',
-    audit: 'auditUpdate(marketing_post)',
-  },
-  'DELETE /api/admin/marketing/blog/[id]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Elimina post',
-    audit: 'auditDelete(marketing_post)',
-  },
-  'GET /api/admin/marketing/products': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Lista productos (todos los status)',
-  },
-  'POST /api/admin/marketing/products': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Crea producto',
-    audit: 'auditCreate(marketing_product)',
-  },
-  'PATCH /api/admin/marketing/products/[id]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Actualiza producto',
-    audit: 'auditUpdate(marketing_product)',
-  },
-  'DELETE /api/admin/marketing/products/[id]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Elimina producto',
-    audit: 'auditDelete(marketing_product)',
-  },
-  'GET /api/admin/marketing/categories': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Lista categorías con productCount',
-  },
-  'POST /api/admin/marketing/categories': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Crea categoría',
-    audit: 'auditCreate(marketing_category)',
-  },
-  'PATCH /api/admin/marketing/categories/[id]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Actualiza categoría',
-    audit: 'auditUpdate(marketing_category)',
-  },
-  'DELETE /api/admin/marketing/categories/[id]': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Elimina categoría (FK SET NULL)',
-    audit: 'auditDelete(marketing_category)',
-  },
-
-  // ─── ADMIN MARKETING (CMS) — configuración: SUPER_ADMIN | ADMIN ──
-  'GET /api/admin/marketing/settings': {
-    guard: 'guardAdmin',
-    capability: 'marketing.settings',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Lee settings globales',
-  },
-  'PATCH /api/admin/marketing/settings': {
-    guard: 'guardAdmin',
-    capability: 'marketing.settings',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Upsert settings (siteName/nav/footer)',
-    audit: 'auditUpdate(marketing_setting) por key',
-  },
-  'POST /api/admin/marketing/revalidate': {
-    guard: 'guardAdmin',
-    capability: 'marketing.settings',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Invalidación manual de tags de caché',
-    audit: 'auditAdminAction(REVALIDATE)',
+    roles: ['SUPER_ADMIN'],
+    description: 'Upsert del TTL (1..1440 min; surte efecto en la próxima sliding-window)',
+    audit: 'auditSessionConfigUpdated(session_config)',
   },
 
   // ─── ADMIN NOTIFICATIONS — configuración: SUPER_ADMIN | ADMIN ────
@@ -324,113 +165,6 @@ export const routeProtection = {
     roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Actualiza settings globales de notificaciones',
     audit: 'auditUpdate(notification_settings)',
-  },
-
-  // ─── ADMIN GALLERIES — SUPER_ADMIN | ADMIN (Fase H) ─────────────
-  'GET /api/admin/galleries': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Lista galerías (limit/offset/search)',
-  },
-  'POST /api/admin/galleries': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Crea galería (409 key duplicada)',
-    audit: 'auditCreate(gallery)',
-  },
-  'GET /api/admin/galleries/[id]': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Lee galería + imágenes ordenadas',
-  },
-  'PATCH /api/admin/galleries/[id]': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Actualiza galería (name/description; key inmutable)',
-    audit: 'auditUpdate(gallery)',
-  },
-  'DELETE /api/admin/galleries/[id]': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Elimina galería (cascade DB + blob cleanup best-effort)',
-    audit: 'auditDelete(gallery)',
-  },
-  'POST /api/admin/galleries/[id]/images': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Añade imagen (multipart file XOR url; tope 20)',
-    audit: 'auditCreate(gallery_image)',
-  },
-  'PATCH /api/admin/galleries/[id]/images/[imageId]': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Actualiza imagen (alt/isActive/sortOrder)',
-    audit: 'auditUpdate(gallery_image)',
-  },
-  'DELETE /api/admin/galleries/[id]/images/[imageId]': {
-    guard: 'guardAdmin',
-    capability: 'galleries.manage',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN'],
-    description: 'Elimina imagen (blobDelete de URLs own → 502, fila intacta)',
-    audit: 'auditDelete(gallery_image)',
-  },
-
-  // ─── PUBLIC GALLERIES (sin auth — lectura cacheada) ─────────────
-  'GET /api/public/galleries/[key]': {
-    guard: 'public',
-    allowedStatuses: [],
-    description: 'Galería pública por key (solo isActive; 404 si key desconocida; sin rate limit — GET cacheado, D6)',
-  },
-
-  // ─── ADMIN TRANSLATIONS — guard DINÁMICO por entityType (Fase K) ─
-  // La capability la fija capabilityForEntity(rawType) ANTES de parse/DB:
-  // settings → marketing.settings (ADMIN+); page|section|post|product|category
-  // → marketing.content (EDITOR+); entityType inválido → default
-  // marketing.content y luego Zod responde 400 (§2.2).
-  'GET /api/admin/translations': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Detalle source ES + traducciones (?entityType&entityId&locale, default en; 404 entidad inexistente; no-store)',
-  },
-  'PUT /api/admin/translations': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Upsert bulk 1..100 filas (400 field fuera de registry o entidad inexistente; revalida solo tags del locale)',
-    audit: 'auditUpdate(content_translations) — 1 evento por bulk',
-  },
-  'DELETE /api/admin/translations': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Borra una traducción (400 field no registrado; 404 fila ausente; revalida solo tags del locale)',
-    audit: 'auditDelete(content_translations)',
-  },
-  'GET /api/admin/translations/entities': {
-    guard: 'guardAdmin',
-    capability: 'marketing.content | marketing.settings (dinámico por entityType)',
-    allowedStatuses: ['ACTIVE'],
-    roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
-    description: 'Picker {id,label} de entidades de un tipo (?entityType; no-store)',
   },
 
   // ─── AUTH STEP-UP — re-auth por password (Fase N, §1.4) ────────
@@ -500,6 +234,13 @@ export const routeProtection = {
     allowedStatuses: [],
     description: 'Versión vigente (Cache-Control s-maxage=300; degrada a {version:null}, sin 500)',
   },
+} as const
+
+// Composición (Fase O D13): marketing CMS (sibling) + base. Sin colisiones
+// de keys (los dominios son disjuntos); el orden no afecta a RouteKey.
+export const routeProtection = {
+  ...marketingRouteProtection,
+  ...baseRouteProtection,
 } as const
 
 export type RouteKey = keyof typeof routeProtection

@@ -84,7 +84,7 @@ export function buildRobots(baseUrl: string): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/api", "/dashboard", "/settings"],
+      disallow: ["/admin", "/api", "/dashboard", "/settings", "/api-docs"],
     },
     sitemap: `${baseUrl}/sitemap.xml`,
   };

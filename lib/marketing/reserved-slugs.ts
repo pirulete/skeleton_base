@@ -19,6 +19,7 @@ export const RESERVED_SLUGS = [
   "home",
   "preview",
   "terminos-y-condiciones",
+  "api-docs",
 ] as const;
 
 const reservedSet = new Set<string>(RESERVED_SLUGS);

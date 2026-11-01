@@ -172,3 +172,26 @@ export async function countSuperAdmins(): Promise<number> {
     .where(eq(users.role, 'SUPER_ADMIN'));
   return row?.count ?? 0;
 }
+
+/**
+ * Cuenta usuarios agrupados por rol (dashboard admin, Fase O E7).
+ * Los 4 roles del enum siempre presentes (default 0) — el view-model
+ * del dashboard asume los 4 chips sin null-checks.
+ */
+export async function countUsersByRole(): Promise<Record<UserRole, number>> {
+  const rows = await db
+    .select({ role: users.role, count: sql<number>`count(*)::int` })
+    .from(users)
+    .groupBy(users.role);
+
+  const result: Record<UserRole, number> = {
+    USER: 0,
+    EDITOR: 0,
+    ADMIN: 0,
+    SUPER_ADMIN: 0,
+  };
+  for (const row of rows) {
+    result[row.role] = row.count;
+  }
+  return result;
+}

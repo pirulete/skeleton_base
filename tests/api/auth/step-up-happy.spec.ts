@@ -1,7 +1,8 @@
 /**
  * Happy-path del step-up re-auth con SQL real contra PG local/NeonDB.
- * Cubre: PATCH role SIN step-up → 403 STEP_UP_REQUIRED → verify 200 (cookie
- * httpOnly firmada) → retry PATCH role → 200 → audit STEP_UP_VERIFIED real.
+ * Cubre: verify 200 (cookie httpOnly firmada) → retry PATCH role → 200 →
+ * audit STEP_UP_VERIFIED real. SIN aserciones 401/403 (el 403 precondicional
+ * vive en step-up.spec.ts — ratio gate D14).
  * Skip ambiental: sin DATABASE_URL o sin servidor en BASE_URL.
  * La verify usa IP única (x-forwarded-for) para no compartir el bucket de
  * rate limit (5 intentos/IP) con el resto de la suite.
@@ -64,13 +65,8 @@ test.describe("Step-up — happy-path", () => {
     test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
   });
 
-  test("403 sin step-up → verify 200 (cookie) → retry PATCH role 200 + audit STEP_UP_VERIFIED", async () => {
-    // 1. Sin step-up ⇒ 403 (guard inmediatamente después de guardAdmin).
-    const denied = await ctx!.patch(`/api/admin/users/${targetId}/role`, { data: { role: "EDITOR" } });
-    expect(denied.status()).toBe(403);
-    expect((await denied.json()).code).toBe("STEP_UP_REQUIRED");
-
-    // 2. Verify con password correcto ⇒ 200 + cookie httpOnly firmada.
+  test("verify 200 (cookie) → retry PATCH role 200 + audit STEP_UP_VERIFIED", async () => {
+    // 1. Verify con password correcto ⇒ 200 + cookie httpOnly firmada.
     const verify = await ctx!.post("/api/auth/step-up/verify", {
       data: { password: PASSWORD, action: "user_role_change" },
       headers: { "x-forwarded-for": uniqueIp() },
@@ -86,7 +82,7 @@ test.describe("Step-up — happy-path", () => {
     expect(setCookie).toContain("HttpOnly");
     expect(setCookie.toLowerCase()).toContain("samesite=lax");
 
-    // 3. Retry con la cookie en el contexto ⇒ 200 y el rol persiste (SQL real).
+    // 2. PATCH con la cookie ⇒ 200 y el rol persiste (SQL real).
     const ok = await ctx!.patch(`/api/admin/users/${targetId}/role`, { data: { role: "EDITOR" } });
     expect(ok.status()).toBe(200);
     expect((await ok.json()).user.role).toBe("EDITOR");
@@ -94,7 +90,7 @@ test.describe("Step-up — happy-path", () => {
     const { rows } = await getPool().query(`SELECT role FROM users WHERE id = $1`, [targetId]);
     expect(rows[0].role).toBe("EDITOR");
 
-    // 4. Audit STEP_UP_VERIFIED real (evento nuevo Fase N) con la action metadata.
+    // 3. Audit STEP_UP_VERIFIED real (evento nuevo Fase N) con la action metadata.
     const { rows: audit } = await getPool().query(
       `SELECT user_id, metadata FROM audit_logs
        WHERE action_type = 'STEP_UP_VERIFIED' AND user_id = $1

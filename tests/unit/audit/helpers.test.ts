@@ -14,6 +14,8 @@ import {
   auditAvatarDeleted,
   auditTermsAccepted,
   auditTermsVersionPublished,
+  auditSessionsRevoked,
+  auditSessionConfigUpdated,
   auditPushSubscriptionCreated,
   auditPushSubscriptionRevoked,
   auditPushDirectSent,
@@ -111,6 +113,41 @@ describe("auditTermsVersionPublished", () => {
         userId: "admin-1",
         newValues: { versionNumber: 3 },
         metadata: expect.objectContaining({ terms: true, action: "terms_version_published" }),
+      }),
+    );
+  });
+});
+
+describe("auditSessionsRevoked", () => {
+  it("registra SESSIONS_REVOKED con targetUserId y count en metadata", async () => {
+    await auditSessionsRevoked({ targetUserId: "u9", count: 3 }, context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "SESSIONS_REVOKED",
+      "session",
+      "u9",
+      expect.objectContaining({
+        userId: "u1",
+        newValues: { revoked: 3 },
+        metadata: expect.objectContaining({ targetUserId: "u9", count: 3 }),
+      }),
+    );
+  });
+});
+
+describe("auditSessionConfigUpdated", () => {
+  it("registra SESSION_CONFIG_UPDATED con from/to en minutos", async () => {
+    await auditSessionConfigUpdated({ from: 15, to: 30 }, context);
+
+    expect(mockCreateAuditLog).toHaveBeenCalledWith(
+      "SESSION_CONFIG_UPDATED",
+      "session_config",
+      "singleton",
+      expect.objectContaining({
+        userId: "u1",
+        oldValues: { accessTokenTtl: 15 },
+        newValues: { accessTokenTtl: 30 },
+        metadata: expect.objectContaining({ from: 15, to: 30 }),
       }),
     );
   });

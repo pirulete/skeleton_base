@@ -9,7 +9,7 @@
 jest.mock("@/lib/db", () => {
   const makeChain = () => {
     const c: Record<string, jest.Mock> = {} as any;
-    for (const m of ["from", "where", "set", "values", "orderBy", "limit", "offset"]) {
+    for (const m of ["from", "where", "set", "values", "orderBy", "limit", "offset", "groupBy"]) {
       c[m] = jest.fn(() => c);
     }
     c.returning = jest.fn(async () => []);
@@ -33,6 +33,7 @@ import {
   createUserByAdmin,
   updateUserRole,
   updateUserStatus,
+  countUsersByRole,
 } from "@/lib/db/queries/users";
 
 type Chain = Record<string, jest.Mock>;
@@ -292,6 +293,36 @@ describe("updateUserRole", () => {
   it("retorna null si la fila ya no existe", async () => {
     (db.update as jest.Mock).mockReturnValue(mutationChain([]));
     expect(await updateUserRole("nope", "USER")).toBeNull();
+  });
+});
+
+describe("countUsersByRole", () => {
+  it("agrupa por rol con defaults 0 para los roles sin filas", async () => {
+    const chain: any = {};
+    for (const m of ["from", "where"]) {
+      chain[m] = jest.fn(() => chain);
+    }
+    chain.groupBy = jest.fn(async () => [
+      { role: "USER", count: 5 },
+      { role: "SUPER_ADMIN", count: 2 },
+    ]);
+    (db.select as jest.Mock).mockReturnValue(chain);
+
+    const result = await countUsersByRole();
+
+    expect(result).toEqual({ USER: 5, EDITOR: 0, ADMIN: 0, SUPER_ADMIN: 2 });
+    expect(chain.groupBy).toHaveBeenCalled();
+  });
+
+  it("retorna los 4 roles en 0 si no hay filas", async () => {
+    const chain: any = {};
+    for (const m of ["from", "where"]) {
+      chain[m] = jest.fn(() => chain);
+    }
+    chain.groupBy = jest.fn(async () => []);
+    (db.select as jest.Mock).mockReturnValue(chain);
+
+    expect(await countUsersByRole()).toEqual({ USER: 0, EDITOR: 0, ADMIN: 0, SUPER_ADMIN: 0 });
   });
 });
 
