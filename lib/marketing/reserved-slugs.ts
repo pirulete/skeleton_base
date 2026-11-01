@@ -18,6 +18,7 @@ export const RESERVED_SLUGS = [
   "settings",
   "home",
   "preview",
+  "terminos-y-condiciones",
 ] as const;
 
 const reservedSet = new Set<string>(RESERVED_SLUGS);

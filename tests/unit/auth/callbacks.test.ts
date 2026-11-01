@@ -46,18 +46,47 @@ jest.mock("@/lib/db/queries/terms", () => ({
   requiresTermsAcceptance: jest.fn(),
 }));
 
+jest.mock("next/headers", () => ({
+  cookies: jest.fn(),
+}));
+
 import { db } from "@/lib/db";
 import { requiresTermsAcceptance } from "@/lib/db/queries/terms";
+import { cookies } from "next/headers";
 import { authConfig } from "@/auth";
+import { createStepUpCookieValue } from "@/lib/auth/step-up";
 
 const jwtCallback = authConfig.callbacks!.jwt! as unknown as (params: any) => Promise<any>;
 const sessionCallback = authConfig.callbacks!.session! as unknown as (params: any) => Promise<any>;
 
 const mockRequiresTerms = requiresTermsAcceptance as jest.Mock;
+const mockCookies = cookies as jest.Mock;
+
+const USER_ID = "u1";
+const STEP_UP_TS = 1_780_000_000_000;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  process.env.NEXTAUTH_SECRET = "test-secret-callbacks";
+  mockCookies.mockResolvedValue({
+    get: jest.fn(() => undefined),
+  });
 });
+
+/** Mock mínimo de refresh: freshUser ACTIVE + sesión válida + terms false. */
+function mockRefresh() {
+  (db.query.users.findFirst as jest.Mock).mockResolvedValue({
+    id: USER_ID,
+    email: "a@b.cl",
+    firstName: "Ana",
+    lastName: "Pérez",
+    status: "ACTIVE",
+    role: "SUPER_ADMIN",
+    avatarUrl: null,
+  });
+  (db.query.sessions.findFirst as jest.Mock).mockResolvedValue({ id: "s1" });
+  mockRequiresTerms.mockResolvedValue(false);
+}
 
 describe("jwt callback — login inicial (user presente)", () => {
   it("propaga avatarUrl del user al token", async () => {
@@ -219,6 +248,85 @@ describe("jwt callback — refresh (token.id presente)", () => {
   });
 });
 
+describe("jwt callback — claim stepUpVerifiedAt (Fase N, D3)", () => {
+  it("cookie step_up_verified válida (firmada + bind userId) ⇒ claim = timestamp", async () => {
+    mockRefresh();
+    mockCookies.mockResolvedValue({
+      get: (name: string) =>
+        name === "step_up_verified"
+          ? { value: createStepUpCookieValue(USER_ID, STEP_UP_TS) }
+          : undefined,
+    });
+
+    const token: Record<string, unknown> = { id: USER_ID, sessionToken: "tok-1" };
+    const result = await jwtCallback({ token, user: undefined, account: null, profile: null, isNewUser: false });
+
+    expect(result.stepUpVerifiedAt).toBe(STEP_UP_TS);
+  });
+
+  it("sin cookie ⇒ claim limpio (borra un claim viejo del token — fail-closed)", async () => {
+    mockRefresh();
+
+    const token: Record<string, unknown> = {
+      id: USER_ID,
+      sessionToken: "tok-1",
+      stepUpVerifiedAt: STEP_UP_TS,
+    };
+    const result = await jwtCallback({ token, user: undefined, account: null, profile: null, isNewUser: false });
+
+    expect(result.stepUpVerifiedAt).toBeUndefined();
+  });
+
+  it("cookie con firma inválida o de OTRO userId ⇒ claim limpio", async () => {
+    mockRefresh();
+    const otherUserValue = createStepUpCookieValue("otro-user", STEP_UP_TS);
+    // Firma basura (longitud distinta) ⇒ null.
+    mockCookies.mockResolvedValue({
+      get: (name: string) =>
+        name === "step_up_verified" ? { value: `${USER_ID}:${STEP_UP_TS}.deadbeef` } : undefined,
+    });
+
+    const tampered = await jwtCallback({
+      token: { id: USER_ID, sessionToken: "tok-1" },
+      user: undefined,
+      account: null,
+      profile: null,
+      isNewUser: false,
+    });
+    expect(tampered.stepUpVerifiedAt).toBeUndefined();
+
+    // Cookie legítima de otra cuenta (bind userId) ⇒ tampoco sirve.
+    mockCookies.mockResolvedValue({
+      get: (name: string) =>
+        name === "step_up_verified" ? { value: otherUserValue } : undefined,
+    });
+    const bound = await jwtCallback({
+      token: { id: USER_ID, sessionToken: "tok-1" },
+      user: undefined,
+      account: null,
+      profile: null,
+      isNewUser: false,
+    });
+    expect(bound.stepUpVerifiedAt).toBeUndefined();
+  });
+
+  it("sin request scope (cookies() lanza) ⇒ claim limpio, no rompe el refresh", async () => {
+    mockRefresh();
+    mockCookies.mockRejectedValue(new Error("cookies() was called outside a request scope"));
+
+    const result = await jwtCallback({
+      token: { id: USER_ID, sessionToken: "tok-1" },
+      user: undefined,
+      account: null,
+      profile: null,
+      isNewUser: false,
+    });
+
+    expect(result.stepUpVerifiedAt).toBeUndefined();
+    expect(result.role).toBe("SUPER_ADMIN"); // refresh intacto
+  });
+});
+
 describe("session callback", () => {
   it("mapea avatarUrl y requiresTermsAcceptance desde el token", async () => {
     const session = { user: {} } as any;
@@ -256,5 +364,24 @@ describe("session callback", () => {
 
     expect(result.user.avatarUrl).toBeNull();
     expect(result.user.requiresTermsAcceptance).toBe(false);
+    // Fase N (D3): sin claim ⇒ null (no undefined — contrato Session.user)
+    expect(result.user.stepUpVerifiedAt).toBeNull();
+  });
+
+  it("expone stepUpVerifiedAt desde el token (Fase N, D3)", async () => {
+    const session = { user: {} } as any;
+    const token: Record<string, unknown> = {
+      id: "u1",
+      email: "a@b.cl",
+      firstName: "Ana",
+      lastName: "Pérez",
+      status: "ACTIVE",
+      role: "SUPER_ADMIN",
+      stepUpVerifiedAt: 1_780_000_000_000,
+    };
+
+    const result = await sessionCallback({ session, token, user: undefined, newSession: false, trigger: "update" });
+
+    expect(result.user.stepUpVerifiedAt).toBe(1_780_000_000_000);
   });
 });

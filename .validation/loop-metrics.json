@@ -129,8 +129,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "admin"
+    },
+    {
+      "changeId": "2026-11-01-terms-hardening",
+      "timestamp": "2026-11-01T11:17:45.227Z",
+      "iterations": 1,
+      "gatesFailed": 0,
+      "loopDurationMs": 10217794,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "auth"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-11-01T08:27:07.236Z"
+  "updatedAt": "2026-11-01T11:17:45.228Z"
 }

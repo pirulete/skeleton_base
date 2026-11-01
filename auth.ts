@@ -11,6 +11,7 @@ import { isBcryptHash, comparePassword } from "@/lib/auth/password";
 import { deriveMustChangePassword } from "@/lib/auth/must-change";
 import { requiresTermsAcceptance } from "@/lib/db/queries/terms";
 import { getSessionConfig } from "@/lib/db/queries/session-config";
+import { readStepUpVerifiedAt } from "@/lib/auth/step-up";
 
 if (!process.env.NEXTAUTH_SECRET) {
   if (process.env.NODE_ENV === 'production') {
@@ -210,6 +211,14 @@ export const authConfig = {
           );
         }
 
+        // Fase N (D3): cookie httpOnly FIRMADA `step_up_verified` ⇒ claim de
+        // frescura. @auth/core 0.41.3 no inyecta `request` en el callback jwt
+        // (verificado: lib/actions/session.js pasa {token, trigger, session}) →
+        // se lee con next/headers dentro del scope de la request. Sin cookie,
+        // firma inválida o userId distinto ⇒ claim limpio (fail-closed: el
+        // guard exige frescura por TTL, no presencia del claim).
+        token.stepUpVerifiedAt = (await readStepUpVerifiedAt(token.id as string)) ?? undefined;
+
         // Terms & Conditions check: set flag if ACTIVE user hasn't accepted current terms
         // Wrapped in try-catch: if terms_versions table or is_blocking column doesn't exist yet
         // (migration pending), degrade gracefully — don't break login.
@@ -264,6 +273,9 @@ export const authConfig = {
       session.user.role = token.role as string;
       session.user.avatarUrl = (token.avatarUrl as string | null | undefined) ?? null;
       session.user.requiresTermsAcceptance = (token.requiresTermsAcceptance as boolean) ?? false;
+      // Fase N (D3): claim de step-up (epoch-ms) expuesto al consumidor del
+      // guard `requireStepUp`; sin claim ⇒ null.
+      session.user.stepUpVerifiedAt = (token.stepUpVerifiedAt as number | undefined) ?? null;
       // Fase M (D1): el claim llega al cliente como `mustChange` (nombre del
       // contract de postLoginPath, lib/auth/post-login.ts).
       session.user.mustChange = (token.mustChangePassword as boolean) ?? false;

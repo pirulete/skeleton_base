@@ -145,6 +145,9 @@ const AUTH_LIMITS = {
   "resend-code": 3,
   "verify-email": 10,
   "verify-reset-code": 10,
+  // Fase N §1.4: step-up re-auth — 5 intentos por IP (riesgo de brute-force
+  // del password antes de role/status). Misma ventana que el resto del auth.
+  "step-up": 5,
 } as const;
 
 export type AuthEndpoint = keyof typeof AUTH_LIMITS;

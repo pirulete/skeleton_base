@@ -25,6 +25,12 @@
  *   - validatePasswordChange(session)     → 401 / 403 LOCKED o TEMPORARY sin verificar (Fase M §2.7)
  *   - validateUser()                      → página `(app)`
  *   - validateAdmin(capability?)          → página /admin (default 'admin.access')
+ *
+ * Flags Fase N:
+ *   - stepUp: true  → requireStepUp(session) tras guardAdmin → 403 STEP_UP_REQUIRED
+ *                     si el claim `stepUpVerifiedAt` no es fresco (lib/auth/step-up.ts)
+ *   - terms:  403 TERMS_ACCEPTANCE_REQUIRED vía guardTermsAccepted (lib/auth/terms-guard.ts);
+ *             el consumo real de Fase N es el redirect server-side en layouts (D7)
  */
 
 export const routeProtection = {
@@ -74,7 +80,8 @@ export const routeProtection = {
     capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
     roles: ['SUPER_ADMIN'],
-    description: 'Cambia rol (409 SELF_DEMOTE / LAST_SUPER_ADMIN)',
+    stepUp: true,
+    description: 'Cambia rol (409 SELF_DEMOTE / LAST_SUPER_ADMIN; 403 STEP_UP_REQUIRED sin step-up fresco)',
     audit: 'auditUserUpdated(user, field=role)',
   },
   'PATCH /api/admin/users/[id]/status': {
@@ -82,7 +89,8 @@ export const routeProtection = {
     capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
     roles: ['SUPER_ADMIN'],
-    description: 'Lock/unlock (409 SELF_LOCK / LAST_SUPER_ADMIN; LOCKED surte efecto en el siguiente request)',
+    stepUp: true,
+    description: 'Lock/unlock (409 SELF_LOCK / LAST_SUPER_ADMIN; 403 STEP_UP_REQUIRED; LOCKED surte efecto en el siguiente request)',
     audit: 'auditUserUpdated(user, field=status)',
   },
 
@@ -423,6 +431,74 @@ export const routeProtection = {
     allowedStatuses: ['ACTIVE'],
     roles: ['SUPER_ADMIN', 'ADMIN', 'EDITOR'],
     description: 'Picker {id,label} de entidades de un tipo (?entityType; no-store)',
+  },
+
+  // ─── AUTH STEP-UP — re-auth por password (Fase N, §1.4) ────────
+  'POST /api/auth/step-up/verify': {
+    guard: 'auth() (sesión) + checkAuthRateLimit(step-up)',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Verifica password → 200 + cookie httpOnly firmada step_up_verified (TTL STEP_UP_TTL_MINUTES); 400 password incorrecto, 403 LOCKED, 429 rate limit',
+    audit: 'auditStepUpVerified(user, action?)',
+  },
+
+  // ─── ADMIN TERMS — versionado de T&C (Fase N §1.1, D2) ─────────
+  'GET /api/admin/terms': {
+    guard: 'guardAdmin',
+    capability: 'marketing.settings',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Lista versiones de T&C con acceptanceCount y creator',
+  },
+  'POST /api/admin/terms': {
+    guard: 'guardAdmin',
+    capability: 'marketing.settings',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Crea versión en draft (201; isCurrent=0, versionNumber auto)',
+    audit: 'auditCreate(terms_versions)',
+  },
+  'PATCH /api/admin/terms/[id]': {
+    guard: 'guardAdmin',
+    capability: 'marketing.settings',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Edita solo drafts (404 inexistente / 409 ALREADY_PUBLISHED)',
+    audit: 'auditUpdate(terms_versions)',
+  },
+  'POST /api/admin/terms/[id]/publish': {
+    guard: 'guardAdmin',
+    capability: 'marketing.settings',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Publica versión vigente (la anterior pasa a 0 en la misma tx)',
+    audit: 'auditTermsVersionPublished',
+  },
+  'GET /api/admin/terms/[id]/acceptances': {
+    guard: 'guardAdmin',
+    capability: 'marketing.settings',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Aceptantes paginados con join users (limit 1..100, offset)',
+  },
+
+  // ─── USER TERMS — aceptación (Fase N §1.2) ─────────────────────
+  'GET /api/user/terms/status': {
+    guard: 'guardUser',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Estado propio: TEMPORARY / sin versión / DB caída ⇒ requiresAcceptance:false (graceful)',
+  },
+  'POST /api/user/terms/accept': {
+    guard: 'guardUser',
+    allowedStatuses: ['ACTIVE'],
+    description: 'Acepta la versión vigente (idempotente; 400 VERSION_NOT_CURRENT; 403 status ≠ ACTIVE)',
+    audit: 'auditTermsAccepted(user, termsVersionId)',
+  },
+
+  // ─── PUBLIC TERMS — sin auth (Fase N §1.3) ─────────────────────
+  'GET /api/public/terms/current': {
+    guard: 'public',
+    allowedStatuses: [],
+    description: 'Versión vigente (Cache-Control s-maxage=300; degrada a {version:null}, sin 500)',
   },
 } as const
 

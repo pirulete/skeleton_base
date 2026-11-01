@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { termsVersions, userTermsAcceptance } from "@/lib/db/schema";
+import { termsVersions, userTermsAcceptance, users } from "@/lib/db/schema";
 import { eq, desc, count, and, sql } from "drizzle-orm";
 
 export async function getCurrentTermsVersion() {
@@ -131,4 +131,81 @@ export async function getTermsVersionsWithCounts() {
     ...v,
     acceptanceCount: countMap.get(v.id) ?? 0,
   }));
+}
+
+/** Versión por id (admin edit/404); undefined si no existe. */
+export async function getTermsVersionById(id: string) {
+  return db.query.termsVersions.findFirst({
+    where: eq(termsVersions.id, id),
+  });
+}
+
+/**
+ * Patch parcial de una versión (Drizzle ignora `undefined`).
+ * El guard draft-only (409 ALREADY_PUBLISHED) vive en la route, no aquí.
+ */
+export async function updateTermsVersion(
+  id: string,
+  data: {
+    title?: string;
+    content?: string;
+    summary?: string | null;
+    isBlocking?: number;
+  },
+) {
+  const [updated] = await db
+    .update(termsVersions)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(termsVersions.id, id))
+    .returning();
+
+  return updated;
+}
+
+export type TermAcceptanceWithUser = {
+  id: string;
+  userId: string;
+  email: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  ipAddress: string | null;
+  acceptedAt: Date;
+};
+
+/**
+ * Aceptantes de una versión (dialog admin) — join aditivo a users para
+ * email/nombre (patrón O4 de audit, sin migración); total para paginado.
+ */
+export async function getAcceptancesByVersion(
+  versionId: string,
+  limit = 20,
+  offset = 0,
+): Promise<{ acceptances: TermAcceptanceWithUser[]; total: number }> {
+  const take = Math.min(100, Math.max(1, limit));
+  const skip = Math.max(0, offset);
+  const where = eq(userTermsAcceptance.termsVersionId, versionId);
+
+  const acceptances = await db
+    .select({
+      id: userTermsAcceptance.id,
+      userId: userTermsAcceptance.userId,
+      email: users.email,
+      firstName: users.firstName,
+      lastName: users.lastName,
+      ipAddress: userTermsAcceptance.ipAddress,
+      acceptedAt: userTermsAcceptance.acceptedAt,
+    })
+    .from(userTermsAcceptance)
+    .leftJoin(users, eq(userTermsAcceptance.userId, users.id))
+    .where(where)
+    .orderBy(desc(userTermsAcceptance.acceptedAt))
+    .limit(take)
+    .offset(skip);
+
+  const [{ count: total }] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(userTermsAcceptance)
+    .where(where);
+
+  return { acceptances, total };
 }

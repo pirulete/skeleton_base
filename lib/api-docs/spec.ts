@@ -20,6 +20,11 @@ import { adminAuditPaths, adminAuditTags } from './paths/admin-audit'
 import { userChangePasswordPaths, userChangePasswordTags } from './paths/user-change-password'
 import { usersSchemas } from './schemas/users'
 import { auditSchemas } from './schemas/audit'
+import { adminTermsTags, adminTermsPaths } from './paths/admin-terms'
+import { userTermsTags, userTermsPaths } from './paths/user-terms'
+import { publicTermsPaths } from './paths/public-terms'
+import { authStepUpPaths } from './paths/auth-step-up'
+import { termsSchemas } from './schemas/terms'
 
 const spec = {
   openapi: '3.0.3',
@@ -304,11 +309,11 @@ const spec = {
 // en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
 const apiSpec = {
   ...spec,
-  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags, adminTranslationsTags, adminUsersTags, adminAuditTags, userChangePasswordTags],
-  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths, ...adminTranslationsPaths, ...adminUsersPaths, ...adminAuditPaths, ...userChangePasswordPaths },
+  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags, adminTranslationsTags, adminUsersTags, adminAuditTags, userChangePasswordTags, adminTermsTags, userTermsTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths, ...adminTranslationsPaths, ...adminUsersPaths, ...adminAuditPaths, ...userChangePasswordPaths, ...adminTermsPaths, ...userTermsPaths, ...publicTermsPaths, ...authStepUpPaths },
   components: {
     ...spec.components,
-    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas, ...usersSchemas, ...auditSchemas },
+    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas, ...usersSchemas, ...auditSchemas, ...termsSchemas },
   },
 }
 

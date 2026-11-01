@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { guardAdmin } from "@/lib/auth/admin-guard";
+import { requireStepUp } from "@/lib/auth/step-up";
 import { userStatusSchema, isUuid } from "@/lib/validations/user";
 import { getUserByIdSafe, updateUserStatus, countSuperAdmins } from "@/lib/db/queries/users";
 import { auditUserUpdated, extractRequestContext } from "@/lib/audit/helpers";
@@ -23,6 +24,10 @@ export async function PATCH(
     const session = await auth();
     const guardError = guardAdmin(session, "users.manage");
     if (guardError) return guardError;
+
+    // Fase N (§1.4): step-up fresco obligatorio — ANTES del parse (ídem role).
+    const stepUpError = requireStepUp(session);
+    if (stepUpError) return stepUpError;
 
     const parsedBody = userStatusSchema.safeParse(await request.json().catch(() => null));
     if (!parsedBody.success) {

@@ -1,8 +1,10 @@
 import Link from "next/link"
-import { Image as ImageIcon, Images, Languages, Layers, Mail, ScrollText, Users } from "lucide-react"
+import { FileText, Image as ImageIcon, Images, Languages, Layers, Mail, ScrollText, Users } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
+import { redirectIfTermsPending } from "@/lib/auth/terms-guard"
 import { hasCapability } from "@/lib/auth/role-utils"
 import { SignOutButton } from "@/components/auth/sign-out-button"
+import { IdleTimeoutWrapper } from "@/components/auth/idle-timeout-wrapper"
 
 export default async function AdminLayout({
   children,
@@ -10,9 +12,12 @@ export default async function AdminLayout({
   children: React.ReactNode
 }>) {
   const session = await validateAdmin()
+  // Fase N (D6/D7): el admin también acepta T&C, sin bypass.
+  redirectIfTermsPending(session)
 
   return (
     <div className="min-h-screen">
+      <IdleTimeoutWrapper />
       <header className="border-b border-border px-6 py-3">
         <div className="flex items-center gap-4">
           <p className="text-sm font-medium">Back-office</p>
@@ -61,6 +66,15 @@ export default async function AdminLayout({
               >
                 <Users className="h-4 w-4" aria-hidden />
                 Usuarios
+              </Link>
+            )}
+            {hasCapability(session.user.role, "marketing.settings") && (
+              <Link
+                href="/admin/config/terms"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <FileText className="h-4 w-4" aria-hidden />
+                Términos
               </Link>
             )}
             {hasCapability(session.user.role, "audit.view") && (

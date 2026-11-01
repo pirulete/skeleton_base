@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { guardAdmin } from "@/lib/auth/admin-guard";
+import { requireStepUp } from "@/lib/auth/step-up";
 import { canAssignRole, wouldSelfDemote, wouldDemoteLastSuperAdmin } from "@/lib/auth/role-utils";
 import { userRoleSchema, isUuid } from "@/lib/validations/user";
 import { getUserByIdSafe, updateUserRole, countSuperAdmins } from "@/lib/db/queries/users";
@@ -23,6 +24,11 @@ export async function PATCH(
     const session = await auth();
     const guardError = guardAdmin(session, "users.manage");
     if (guardError) return guardError;
+
+    // Fase N (§1.4): step-up fresco obligatorio — ANTES del parse. El cliente
+    // mapea 403 STEP_UP_REQUIRED ⇒ modal de re-auth ⇒ reintento del mismo PATCH.
+    const stepUpError = requireStepUp(session);
+    if (stepUpError) return stepUpError;
 
     const parsedBody = userRoleSchema.safeParse(await request.json().catch(() => null));
     if (!parsedBody.success) {

@@ -130,6 +130,17 @@ export const es = {
       label: "Cerrar sesión",
       pending: "Cerrando sesión…",
     },
+    stepUp: {
+      title: "Confirma tu identidad",
+      description: "Esta acción es sensible. Introduce tu contraseña para continuar.",
+      passwordLabel: "Contraseña",
+      verify: "Verificar",
+      verifying: "Verificando…",
+      error: "La contraseña no es correcta",
+      networkError: "No se pudo conectar. Inténtalo de nuevo.",
+      showPassword: "Mostrar contraseña",
+      hidePassword: "Ocultar contraseña",
+    },
   },
   home: {
     fallbackTitle: "Página Pública",
@@ -188,5 +199,25 @@ export const es = {
     submit: "Enviar mensaje",
     submitting: "Enviando…",
     sendAnother: "Enviar otro",
+  },
+  cookieConsent: {
+    title: "Cookies y analítica",
+    description:
+      "Usamos cookies de analítica (Google Tag Manager) solo si las aceptas. Puedes cambiar de opinión borrando las cookies del sitio.",
+    accept: "Aceptar",
+    reject: "Rechazar",
+  },
+  terms: {
+    title: "Términos y Condiciones",
+    version: "Versión {number}",
+    publishedAt: "Publicado el {date}",
+    emptyTitle: "Sin términos publicados",
+    emptyHint: "Aún no hay una versión publicada de los Términos y Condiciones.",
+    backHome: "Volver al inicio",
+    acceptanceTitle: "Acepta los Términos y Condiciones",
+    checkbox: "He leído y acepto los Términos y Condiciones",
+    accept: "Aceptar y continuar",
+    accepting: "Guardando…",
+    acceptError: "No se pudo registrar tu aceptación. Inténtalo de nuevo.",
   },
 };

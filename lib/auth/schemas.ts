@@ -48,6 +48,15 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>
 
+// Schema para step-up re-auth (Fase N, §1.4): solo password; `action` es
+// metadata de audit (D4, sin lista de acciones que validar).
+export const stepUpVerifySchema = z.object({
+  password: z.string().min(1, "La contraseña es requerida"),
+  action: z.string().min(1).max(100).optional(),
+})
+
+export type StepUpVerifyInput = z.infer<typeof stepUpVerifySchema>
+
 // Schema para resetear contraseña
 export const resetPasswordSchema = z.object({
   email: emailSchema,

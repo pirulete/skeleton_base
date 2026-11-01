@@ -128,6 +128,17 @@ export const en: Dictionary = {
       label: "Sign out",
       pending: "Signing out…",
     },
+    stepUp: {
+      title: "Confirm your identity",
+      description: "This is a sensitive action. Enter your password to continue.",
+      passwordLabel: "Password",
+      verify: "Verify",
+      verifying: "Verifying…",
+      error: "The password is incorrect",
+      networkError: "Could not connect. Please try again.",
+      showPassword: "Show password",
+      hidePassword: "Hide password",
+    },
   },
   home: {
     fallbackTitle: "Public Page",
@@ -183,5 +194,25 @@ export const en: Dictionary = {
     submit: "Send message",
     submitting: "Sending…",
     sendAnother: "Send another",
+  },
+  cookieConsent: {
+    title: "Cookies and analytics",
+    description:
+      "We use analytics cookies (Google Tag Manager) only if you accept them. You can change your mind by clearing this site's cookies.",
+    accept: "Accept",
+    reject: "Reject",
+  },
+  terms: {
+    title: "Terms and Conditions",
+    version: "Version {number}",
+    publishedAt: "Published on {date}",
+    emptyTitle: "No published terms",
+    emptyHint: "There is no published version of the Terms and Conditions yet.",
+    backHome: "Back to home",
+    acceptanceTitle: "Accept the Terms and Conditions",
+    checkbox: "I have read and accept the Terms and Conditions",
+    accept: "Accept and continue",
+    accepting: "Saving…",
+    acceptError: "We could not save your acceptance. Please try again.",
   },
 };

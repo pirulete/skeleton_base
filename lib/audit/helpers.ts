@@ -351,6 +351,25 @@ export async function auditTermsVersionPublished(
   });
 }
 
+// ─── Step-up re-auth (Fase N, §1.4) ────────────────────────────────────────────
+
+/**
+ * Registrar verificación de step-up (STEP_UP_VERIFIED) — password re-confirmado
+ * antes de una acción sensible (role/status). `action` es metadata adicional (D4).
+ */
+export async function auditStepUpVerified(
+  userId: string,
+  action?: string,
+  context: AuditContext = {},
+) {
+  return await createAuditLog('STEP_UP_VERIFIED', 'user', userId, {
+    userId,
+    ipAddress: context.ipAddress,
+    userAgent: context.userAgent,
+    metadata: { stepUp: true, action: action ?? 'step_up_verify', ...context.metadata },
+  })
+}
+
 // ─── Push Notifications ───────────────────────────────────────────────────────
 
 /**

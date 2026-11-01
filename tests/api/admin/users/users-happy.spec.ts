@@ -18,6 +18,7 @@ import {
   getPool,
   serverUp,
 } from "../marketing/helpers";
+import { uniqueIp } from "../../auth/helpers";
 
 const ADMIN_EMAIL = `admin-users-${Date.now()}@test.local`;
 const NEW_EMAIL = `created-users-${Date.now()}@test.local`;
@@ -39,6 +40,16 @@ test.describe("Admin users — happy-path", () => {
   test.beforeAll(async () => {
     await createUser({ role: "SUPER_ADMIN", email: ADMIN_EMAIL, password: PASSWORD });
     ctx = await createAdminContext(ADMIN_EMAIL, PASSWORD);
+
+    // Fase N: PATCH role/status exigen step-up fresco (403 STEP_UP_REQUIRED).
+    // Se verifica UNA vez — la cookie (TTL STEP_UP_TTL_MINUTES, default 5 min)
+    // cubre todo el archivo. IP única: no comparte el bucket de rate limit.
+    const stepUp = await ctx.post("/api/auth/step-up/verify", {
+      data: { password: PASSWORD },
+      headers: { "x-forwarded-for": uniqueIp() },
+    });
+    expect(stepUp.status()).toBe(200);
+
     const { rows } = await getPool().query(`SELECT id FROM users WHERE email = $1`, [ADMIN_EMAIL]);
     adminId = rows[0]?.id ?? "";
   });

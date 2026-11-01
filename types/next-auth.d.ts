@@ -13,6 +13,8 @@ declare module "next-auth" {
       requiresTermsAcceptance?: boolean
       /** Fase M (D1): TEMPORARY + email verificado ⇒ cambio de password forzado. */
       mustChange?: boolean
+      /** Fase N (D3): epoch-ms de la última verificación step-up (cookie firmada); null si no hay. */
+      stepUpVerifiedAt?: number | null
     } & DefaultSession["user"]
   }
 
@@ -40,5 +42,7 @@ declare module "next-auth/jwt" {
     requiresTermsAcceptance?: boolean
     /** Fase M (D1): claim derivado (TEMPORARY && emailVerifiedAt != null). */
     mustChangePassword?: boolean
+    /** Fase N (D3): epoch-ms del step-up verificado (cookie firmada), ausente si no hay/firma inválida. */
+    stepUpVerifiedAt?: number | null
   }
 }

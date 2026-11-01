@@ -23,12 +23,22 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ROLES } from "@/lib/validations/user";
+import { StepUpModal } from "@/components/auth/step-up-modal";
 import type { UserSafe } from "@/lib/db/queries/users";
+
+type PendingPatch = {
+  url: string;
+  body: Record<string, string>;
+  success: string;
+  action: string;
+};
 
 /**
  * Acciones por fila: cambio de rol (Select directo) + lock/unlock con
  * AlertDialog. Errores 409 → toast con el mensaje del código
- * (SELF_DEMOTE / LAST_SUPER_ADMIN / SELF_LOCK).
+ * (SELF_DEMOTE / LAST_SUPER_ADMIN / SELF_LOCK). Fase N (F3): un 403
+ * STEP_UP_REQUIRED abre el modal de re-auth y, tras verificar, se reintenta
+ * el MISMO PATCH (el server setea la cookie de step-up).
  */
 export function UserActions({
   user,
@@ -38,9 +48,9 @@ export function UserActions({
   onChanged: () => void;
 }) {
   const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState<PendingPatch | null>(null);
 
-  const showError = async (res: Response) => {
-    const body = await res.json().catch(() => null);
+  const showError = (status: number, body: { error?: string } | null) => {
     const code = body?.error as string | undefined;
     const MESSAGES: Record<string, string> = {
       SELF_DEMOTE: "No puedes cambiar tu propio rol",
@@ -48,7 +58,7 @@ export function UserActions({
       SELF_LOCK: "No puedes bloquearte a ti mismo",
     };
     toast.error(
-      (code && MESSAGES[code]) || body?.error || `Error ${res.status}`
+      (code && MESSAGES[code]) || body?.error || `Error ${status}`
     );
   };
 
@@ -60,8 +70,18 @@ export function UserActions({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        await showError(res);
+        if (res.status === 403 && data?.code === "STEP_UP_REQUIRED") {
+          setPending({
+            url,
+            body,
+            success,
+            action: url.endsWith("/role") ? "admin.users.role" : "admin.users.status",
+          });
+          return;
+        }
+        showError(res.status, data);
         return;
       }
       toast.success(success);
@@ -85,6 +105,12 @@ export function UserActions({
       { status: next },
       next === "LOCKED" ? "Usuario bloqueado" : "Usuario desbloqueado"
     );
+  };
+
+  const onStepUpVerified = () => {
+    const retry = pending;
+    setPending(null);
+    if (retry) void patch(retry.url, retry.body, retry.success);
   };
 
   return (
@@ -128,6 +154,10 @@ export function UserActions({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {pending && (
+        <StepUpModal action={pending.action} onVerified={onStepUpVerified} />
+      )}
     </div>
   );
 }

@@ -1,5 +1,53 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase N — Términos activos + hardening de sesión (step-up, idle timeout, cookie consent) — 2026-11-01
+
+> status: released
+> release: v0.2
+> date: 2026-11-01
+> change_id: 2026-11-01-terms-hardening
+> module: auth
+> tags: [terms, security, session, ui, api]
+
+### Problema
+
+El skeleton no tenía mecanismo de re-autenticación para acciones sensibles del back-office (un admin con la sesión robada podía cambiar roles/bloquear usuarios sin fricción), no existía aceptación de Términos y Condiciones (las tablas `terms_versions`/`user_terms_acceptance` llevaban desde la migración 0001 sin consumo), el GTM de Fase E se inyectaba a todos los visitantes sin consent ePrivacy, y la sesión privada no expiraba por inactividad (sliding session indefinida mientras hubiera actividad de pestaña).
+
+### Solución Implementada
+
+- **Step-up re-auth (@auth-security, backend ya landado)**: cookie httpOnly **firmada** HMAC `step_up_verified` atada al userId (deviación D3: `@auth/core` 0.41.3 no inyecta `request` en el callback jwt — se lee vía `next/headers`; sin firma, sesión robada auto-emite el claim) → claim `session.user.stepUpVerifiedAt` recalculado por request → guard `requireStepUp()` (TTL env `STEP_UP_TTL_MINUTES`, default 5 min, clamp ≥1; decide por frescura, no presencia) consumido por `PATCH users/[id]/role|status` tras `guardAdmin`. Verify `POST /api/auth/step-up/verify` (401/403 LOCKED/400 genérico/429 rate-limit por IP) + audit `STEP_UP_VERIFIED` (evento nuevo).
+- **F3-UI step-up (@admin-engineer)**: `hooks/useStepUp.ts` + `components/auth/step-up-modal.tsx` (Dialog no dismissible, password + show/hide, error 400) — `user-actions.tsx` mapea el 403 `STEP_UP_REQUIRED` ⇒ modal ⇒ **reintenta el MISMO PATCH** (reactivo, no proactivo).
+- **F1 cookie consent (@app-engineer/@admin-engineer)**: `lib/analytics/consent.ts` (cookie no-httpOnly `cookie_consent` 365d SameSite=Lax + localStorage espejo + dataLayer `consent_update`) + banner `cookie-consent.tsx` (Aceptar/Rechazar, **sin X** — ePrivacy; accept ⇒ reload) + **gate server-side** en `app/(public)/layout.tsx`: `cookies().get("cookie_consent")` ⇒ `<GoogleTagManager gtmId={consent==="accepted" ? domain.gtmId : null}>` (D9: 0 tags sin aceptar; el snippet GTM sigue intacto — `gtmId:null` ya era su contrato).
+- **F2 idle timeout (@app-engineer)**: `hooks/useIdleTimeout.ts` env-driven (`NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES`, **default 0 = off, 0 listeners**; >0 ⇒ timer por actividad throttle 1s ⇒ `signOut({redirectTo:"/login?reason=idle"})`) montado vía `IdleTimeoutWrapper` en `app/(app)/layout` y `app/admin/layout`.
+- **F4 términos end-to-end**: 9 ops nuevas — admin `GET/POST /api/admin/terms` (list con counts/creator; create draft 201), `PATCH [id]` (draft-only: 404 / **409 `ALREADY_PUBLISHED`**), `POST [id]/publish` (vigente único en tx, idempotente, audit `TERMS_VERSION_PUBLISHED`), `GET [id]/acceptances` (join users, paginado) con capability **`marketing.settings`** (D2, EDITOR excluido); user `GET terms/status` (graceful: TEMPORARY/sin versión/DB caída ⇒ false) + `POST terms/accept` (403 ≠ACTIVE, **400 `VERSION_NOT_CURRENT`** D8, idempotente sin audit duplicado, `TERMS_ACCEPTED` solo la primera); público `GET /api/public/terms/current` (s-maxage=300, degrada a `{version:null}` sin 500, D11).
+- **F4 enforcement + UI**: `redirectIfTermsPending()` server-side en ambos layouts (D6: no bypasseable por JS; admin acepta sin bypass) + `postLoginPath` (claim `requiresTermsAcceptance`, solo true para ACTIVE); `/admin/config/terms` (tabla de versiones + dialog create/edit `<Textarea>` sin tiptap D10 + publish AlertDialog + aceptaciones paginadas) + nav "Términos" condicional a `marketing.settings`; página pública `/terminos-y-condiciones` (**slug reservado**; versión vigente + estado vacío) + **modal forzado** `terms-acceptance-modal.tsx` (sin X/backdrop-close, checkbox habilita botón ⇒ accept ⇒ `router.refresh()` — el jwt callback recalcula el claim y los redirects desaparecen).
+- **0 DDL, 0 dependencias**: todo sobre `terms_versions`/`user_terms_acceptance` (migración 0001) vía las 10 queries ya landadas por @db-engineer; seed manual `pnpm run seed:terms` idempotente.
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/auth/step-up.ts`, `lib/auth/terms-guard.ts`, `app/api/auth/step-up/verify/route.ts`, `app/api/admin/terms/route.ts`, `app/api/admin/terms/[id]/route.ts`, `app/api/admin/terms/[id]/publish/route.ts`, `app/api/admin/terms/[id]/acceptances/route.ts`, `app/api/user/terms/accept/route.ts`, `app/api/user/terms/status/route.ts`, `app/api/public/terms/current/route.ts`, `lib/analytics/consent.ts`, `lib/validations/terms.ts`, `hooks/useStepUp.ts`, `hooks/useIdleTimeout.ts`, `components/analytics/cookie-consent.tsx`, `components/auth/step-up-modal.tsx`, `components/auth/terms-acceptance-modal.tsx`, `components/auth/idle-timeout-wrapper.tsx`, `app/admin/config/terms/page.tsx`, `components/admin/terms/terms-table.tsx`, `components/admin/terms/terms-dialog.tsx`, `components/admin/terms/acceptances-dialog.tsx`, `app/(public)/terminos-y-condiciones/page.tsx`, `lib/api-docs/paths/admin-terms.ts`, `lib/api-docs/paths/user-terms.ts`, `lib/api-docs/paths/public-terms.ts`, `lib/api-docs/paths/auth-step-up.ts`, `lib/api-docs/schemas/terms.ts`, `scripts/seed-terms.ts`, `tests/unit/cookie-consent.test.tsx`, `tests/unit/use-idle-timeout.test.ts`, `tests/unit/use-step-up.test.ts`, `tests/unit/terms-validations.test.ts`, `tests/unit/step-up.test.ts`, `tests/unit/terms-guard.test.ts`, `tests/unit/post-login-terms.test.ts`, `tests/api/admin/terms-guard.spec.ts`, `tests/api/admin/terms-happy.spec.ts`, `tests/api/user/terms.spec.ts`, `tests/api/public/terms-current.spec.ts`, `tests/api/auth/step-up.spec.ts`, `tests/api/auth/step-up-happy.spec.ts`, `tests/e2e/terms-acceptance.spec.ts`, `tests/e2e/cookie-consent.spec.ts`
+- **Editados**: `auth.ts` (+claims stepUpVerifiedAt/requiresTermsAcceptance), `types/next-auth.d.ts`, `lib/auth/post-login.ts` (+requiresTermsAcceptance), `lib/auth/schemas.ts` (+stepUpVerifySchema), `lib/audit/helpers.ts` (+auditStepUpVerified), `lib/rate-limit.ts` (+step-up), `lib/db/queries/terms.ts` (+getTermsVersionById/updateTermsVersion/getAcceptancesByVersion), `lib/auth/protected-routes.ts` (+11 entradas con flags stepUp/terms), `app/api/admin/users/[id]/role/route.ts` + `app/api/admin/users/[id]/status/route.ts` (+requireStepUp), `components/admin/users/user-actions.tsx` (modal step-up + retry), `app/(app)/layout.tsx` + `app/admin/layout.tsx` (redirect terms + idle wrapper + nav Términos), `app/(public)/layout.tsx` (gate GTM + banner), `lib/marketing/reserved-slugs.ts` (+terminos-y-condiciones), `lib/i18n/dictionaries/es.ts` + `lib/i18n/dictionaries/en.ts` (+cookieConsent/terms/stepUp), `lib/api-docs/spec.ts` (compose 9 ops), `package.json` (+seed:terms), `.env.example` (+NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES; STEP_UP_TTL_MINUTES ya estaba), `tests/e2e/admin-users.spec.ts` (test (b): completa el modal de step-up en el flujo rol/bloqueo)
+- **Sin cambios (verificado)**: `lib/db/schema.ts`, `drizzle/**` (0 DDL — AC5), `lib/auth/role-utils.ts` (marketing.settings reusada, D2), `components/analytics/google-tag-manager.tsx` (gtmId null→0 tags ya era su contrato)
+
+### Tests
+
+- Unit (Jest): `cookie-consent.test.tsx` (read/write + banner accept/reject/sin X), `use-idle-timeout.test.ts` (off default, TTL, actividad reinicia, unmount), `use-step-up.test.ts` (200/400/red), `terms-validations.test.ts` (defaults clamps ≥1 campo uuid) + los de @auth-security: `step-up.test.ts`, `terms-guard.test.ts`, `post-login-terms.test.ts`.
+- API (Playwright, skips ambientales sin DATABASE_URL/servidor): `tests/api/admin/terms-guard.spec.ts` (401 · 403 EDITOR ×5 ops · 400 Zod · 404 · 400 query), `tests/api/admin/terms-happy.spec.ts` (SQL real: status true → create → patch → publish → unicidad de vigente → 409 re-edit → publish idempotente → accept → status false → re-accept idempotente → acceptances con email → audits TERMS_ACCEPTED=1/TERMS_VERSION_PUBLISHED=1), `tests/api/user/terms.spec.ts` (401 ×2 · 400 Zod · 400 VERSION_NOT_CURRENT · 403 TEMPORARY · status TEMPORARY false), `tests/api/public/terms-current.spec.ts` (200 sin auth + cache + shape), `tests/api/auth/step-up.spec.ts` + `tests/api/auth/step-up-happy.spec.ts` (@auth-security: 401/400/403 + verify→cookie→retry 200+audit).
+- E2E (Playwright): `terms-acceptance.spec.ts` (seed vía API admin → login → redirect server-side → modal forzado sin X con botón deshabilitado → checkbox → aceptar → `/dashboard` navegable + SQL 1 aceptación; cleanup hermético) y `cookie-consent.spec.ts` (sin decisión ⇒ 0 `<script>` GTM; Aceptar ⇒ snippet presente + cookie; Rechazar ⇒ 0 tags). `admin-users.spec.ts` test (b) actualizado: Select EDITOR ⇒ 403 STEP_UP_REQUIRED ⇒ modal ⇒ verificar ⇒ retry ⇒ toast + badge (el bloqueo va sin modal: el cookie ya es fresco).
+- Regresión: `npx tsc --noEmit` 0 · `pnpm run lint` 0 errores · `pnpm run test:unit` 881 tests verdes (69 suites) · Playwright api+e2e sin fails (skips ambientales documentados).
+
+### Variables de Entorno
+
+- **Nueva**: `NEXT_PUBLIC_IDLE_TIMEOUT_MINUTES=0` (0 = desactivado; minutos de inactividad antes del signOut automático en `(app)` y `/admin`).
+- Ya existentes usadas: `STEP_UP_TTL_MINUTES` (default 5), `NEXT_PUBLIC_GTM_ID` (gate de consent).
+
+### Pendientes consolidados (para @qa-release/@qa-fix)
+
+- E2E/API con DB real (PG local `localhost:5433` o NeonDB): smoke de step-up verify en vivo + `terms-acceptance.spec.ts` + `admin-users.spec.ts` completo (skips ambientales hoy: sin DATABASE_URL ni servidor).
+- Evolución pendiente de step-up: considerar `step_up_actions` en `session_config` si crecen las acciones sensibles (D1/YAGNI ratificado).
+- Contenido de términos ES-only (render rich-text/markdown out of scope, D10).
+
+
 ## ✨ Fase M — Back-office completo: users CRUD + audit viewer + change-password — 2026-11-01
 
 > status: released

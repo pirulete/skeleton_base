@@ -8,7 +8,7 @@
  * Skips ambientales: servidor no disponible en BASE_URL, DATABASE_URL.
  * @group e2e
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import {
   BASE_URL,
   createUser,
@@ -17,6 +17,22 @@ import {
   serverUp,
   signIn,
 } from "../api/admin/marketing/helpers";
+
+/**
+ * Robustez ante `seed:terms` vigente (Bug #2): el layout privado redirige
+ * server-side a /terminos-y-condiciones si el claim está pendiente. Si el
+ * redirect ocurre, acepta el modal (mismo patrón que terms-acceptance.spec)
+ * para que el test corra siempre con o sin seed.
+ */
+async function acceptTermsIfRedirected(page: Page, target: string) {
+  if (!page.url().includes("/terminos-y-condiciones")) return;
+  const modal = page.getByRole("dialog", { name: "Acepta los Términos y Condiciones" });
+  await expect(modal).toBeVisible({ timeout: 10_000 });
+  await modal.getByRole("checkbox").check();
+  await modal.getByRole("button", { name: "Aceptar y continuar" }).click();
+  await expect(modal).toBeHidden({ timeout: 10_000 });
+  await page.goto(target);
+}
 
 const ADMIN_EMAIL = `e2e-users-admin-${Date.now()}@test.local`;
 const TARGET_EMAIL = `e2e-users-target-${Date.now()}@test.local`;
@@ -41,6 +57,7 @@ test.describe("Admin users — E2E /admin/users", () => {
     try {
       await signIn(page.request, ADMIN_EMAIL, ADMIN_PASSWORD);
       await page.goto("/admin/users");
+      await acceptTermsIfRedirected(page, "/admin/users");
       await expect(page.getByRole("heading", { name: "Usuarios" })).toBeVisible({ timeout: 10_000 });
 
       // Crear usuario vía dialog.
@@ -64,14 +81,24 @@ test.describe("Admin users — E2E /admin/users", () => {
       const row = page.getByRole("row").filter({ hasText: TARGET_EMAIL });
       await expect(row).toBeVisible({ timeout: 10_000 });
 
-      // Cambiar rol USER→EDITOR vía Select de la fila.
+      // Cambiar rol USER→EDITOR vía Select de la fila. El primer PATCH
+      // sensible de la sesión responde 403 STEP_UP_REQUIRED → modal de
+      // re-auth (Fase N): verificar con el password del admin ⇒ el caller
+      // reintenta el MISMO PATCH automáticamente.
       await row.getByRole("combobox").click();
       await page.getByRole("option", { name: "EDITOR" }).click();
+      const stepUp = page.getByRole("dialog", { name: "Confirma tu identidad" });
+      await expect(stepUp).toBeVisible({ timeout: 10_000 });
+      // `getByLabel("Contraseña")` matchea input + botón "Mostrar contraseña"
+      // (strict mode) → usar el textbox exacto del label (input #step-up-password).
+      await stepUp.getByLabel("Contraseña", { exact: true }).fill(ADMIN_PASSWORD);
+      await stepUp.getByRole("button", { name: "Verificar" }).click();
       await expect(page.getByText("Rol actualizado")).toBeVisible({ timeout: 10_000 });
       // Badge del rol (el Select también muestra "EDITOR" → apuntar al badge).
       await expect(row.locator("span[data-slot='badge']").filter({ hasText: "EDITOR" })).toBeVisible({ timeout: 10_000 });
 
-      // Bloquear con AlertDialog → badge LOCKED.
+      // Bloquear con AlertDialog → badge LOCKED. El step-up ya es fresco
+      // (cookie con TTL 5 min) ⇒ sin segundo modal.
       await row.getByRole("button", { name: "Bloquear" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Bloquear" }).click();
       await expect(page.getByText("Usuario bloqueado")).toBeVisible({ timeout: 10_000 });
@@ -97,6 +124,7 @@ test.describe("Admin users — E2E /admin/users", () => {
     try {
       await signIn(page.request, adminEmail, ADMIN_PASSWORD);
       await page.goto("/admin/users");
+      await acceptTermsIfRedirected(page, "/admin/users");
       await page.waitForURL(/\/dashboard/, { timeout: 10_000 });
     } finally {
       await deleteUserByEmail(adminEmail);

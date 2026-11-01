@@ -10,6 +10,8 @@ export interface PostLoginUser {
   role?: string | null;
   mustChange?: boolean | null;
   email?: string | null;
+  /** Fase N (D6): pendiente de aceptar T&C — claim `session.user.requiresTermsAcceptance`. */
+  requiresTermsAcceptance?: boolean | null;
 }
 
 /**
@@ -21,14 +23,20 @@ export interface PostLoginUser {
  *    llega a la sesión como `session.user.mustChange` y la ruta/endpoint ya
  *    existen (`app/(public)/change-password` + `POST /api/user/change-password`).
  * 3. TEMPORARY → `/verify-email?email=…` (encodeURIComponent).
- * 4. ACTIVE + `admin.access` → `/admin` (hasCapability, jamás comparación directa).
- * 5. resto → `/dashboard`.
+ * 4. `requiresTermsAcceptance === true` → `/terminos-y-condiciones` — Fase N (D6): claim
+ *    solo es true para ACTIVE, así que va después de TEMPORARY y ANTES del
+ *    check admin (un admin sin aceptar también es redirigido, sin bypass).
+ * 5. ACTIVE + `admin.access` → `/admin` (hasCapability, jamás comparación directa).
+ * 6. resto → `/dashboard`.
  */
 export function postLoginPath(user: PostLoginUser): string {
   if (user.status === "LOCKED") return "/";
   if (user.mustChange === true) return "/change-password";
   if (user.status === "TEMPORARY") {
     return `/verify-email?email=${encodeURIComponent(user.email ?? "")}`;
+  }
+  if (user.requiresTermsAcceptance === true) {
+    return "/terminos-y-condiciones";
   }
   if (user.status === "ACTIVE" && hasCapability(user.role ?? "", "admin.access")) {
     return "/admin";
