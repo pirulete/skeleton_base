@@ -76,6 +76,7 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
     - `app/api/admin/galleries/` — galerías del CMS (GET/POST list-create, GET/PATCH/DELETE `[id]`, POST `images`, PATCH/DELETE `images/[imageId]`; guard `galleries.manage`)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
+  - `components/auth/` — UI de auth (Fase L): `login-form.tsx` (signIn credentials redirect:false → sesión → `postLoginPath`), `register-form.tsx`, `verify-email-form.tsx` (OTP + resend cooldown), `forgot-password-form.tsx` (3 campos, contrato real destructivo), `reset-password-form.tsx` (2 pasos), `sign-out-button.tsx` (2 pasos: POST logout → signOut()), `auth-api-errors.ts` (mapAuthApiError puro status/código → clave dictionary)
   - `components/marketing/` — render público del CMS: `blocks/` (11 block types), `block-renderer.tsx`, `section-block.tsx` (dispatcher `DOMAIN_BLOCKS`), `block-states.tsx`, `post-content.tsx`
   - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
   - `components/notifications/` — infraestructura push/inbox client: `service-worker-registrar.tsx` (registra `/sw.js`), `push-soft-prompt.tsx`, `preference-toggles.tsx`, `notification-badge.tsx`, `notification-dropdown.tsx`, `notification-item.tsx`, `notification-filters.tsx`, `empty-state.tsx`
@@ -95,7 +96,7 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
   - `lib/push/` — infraestructura Web Push: `sender.ts` (web-push + VAPID, manejo 404/410 → revoke), `preferences.ts` (canal/categoría), `push-log.ts` (log de envíos)
   - `lib/modules/harness/` — módulos del harness de validación: `risk-policy.ts` (tipos RiskLevel/RiskResult)
   - `lib/policy/` — reglas de riesgo: `risk-rules.js` (CJS, JSDoc types, patrones de archivos sensibles)
-  - `lib/auth/` — guards, validaciones, schemas (`admin-guard.ts`, `password.ts`, `protected-routes.ts`)
+  - `lib/auth/` — guards, validaciones, schemas, funnel (`admin-guard.ts`, `password.ts`, `protected-routes.ts`, `post-login.ts` — `postLoginPath` puro: LOCKED→`/` · mustChange→`/change-password` (no-op Fase M) · TEMPORARY→`/verify-email` · ACTIVE+admin.access→`/admin` · resto→`/dashboard`)
   - `lib/audit/` — helpers de auditoría (20+ eventos: auth, avatar, terms, push, notifications, marketing)
   - `lib/api-docs/` — spec OpenAPI de endpoints
   - `lib/blob/` — cliente Vercel Blob REST (`client.ts`: `blobPut`/`blobDelete`/`isBlobConfigured`, x-api-version 12, override `BLOB_API_URL`)
@@ -255,7 +256,7 @@ Tres workflows en `.github/workflows/`:
 
 - **Resolución del sha en `/api/health`**: `resolveDeploySha()` (`lib/health/deploy-sha.ts`) = `VERCEL_GIT_COMMIT_SHA || VERCEL_GIT_COMMIT_ID || null` — lo inyecta Vercel; en dev local es `null` (aditivo y retrocompatible en ambos payloads, healthy y unhealthy).
 - **Seguridad de PRs**: ningún workflow usa `pull_request_target`; los forks nunca reciben secrets. `DATABASE_URL` solo a nivel de paso (convención: el Build nunca migra).
-- **Gate `--api` del harness**: `severity: warning` + sin `pipefail` (no bloquea CI) — por eso el paso de API tests de `ci.yml` invoca `npx playwright test tests/api/` directamente con exit code real.
+- **Gates `--api` y `--e2e` del harness (Fase L, D5)**: ahora **bloqueantes** — `severity: "error"` + `bash -c 'set -o pipefail; …'` + `timeout: 300_000`. Un test que corre y falla → exit real → gate `fail` → checklist se detiene; un test skipeado por ambiente (sin server/DATABASE_URL) → exit 0 → gate pasa. Los 11 specs E2E usan `test.skip(!(await serverUp()))` → 0 fallas sin server. CI jamás los invoca como gate (el paso de API tests de `ci.yml` sigue llamando `npx playwright test tests/api/` directo) → el flip no afecta CI. Anti-regresión: `tests/unit/harness-gates.test.ts`.
 - Habilitar post-deploy/e2e-preview es opt-in por environment de GitHub; sin configurar, los runs quedan verdes con warning (comportamiento degradado = actual).
 
 ## Agent Team

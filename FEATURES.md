@@ -1,5 +1,45 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase L — UI de auth completa + postLogin + signOut + gates honestos — 2026-11-01
+
+> status: released
+> release: v0.2
+> date: 2026-11-01
+> change_id: 2026-11-01-auth-ui
+> module: auth
+> tags: [auth, ui, i18n, harness, e2e]
+
+### Problema
+
+El skeleton tenía los 8 endpoints auth shippeados pero **cero UI que los consumiera**: `/login` y `/register` eran placeholders estáticos, y `verify-email`, `forgot-password` y `reset-password` ni siquiera tenían página. No había forma de registrarse, verificar el email, recuperar/resetear la contraseña ni cerrar sesión desde la UI (0 consumidores de `/api/auth/logout`). Además, los harness gates `api_tests`/`e2e_tests` eran dishonestos: `severity:"warning"` sin `pipefail`, un test roto no los hacía fallar — y 6 tests E2E preexistentes (`marketing-public` ×5, `notifications` ×1) hubieran fallado con `ERR_CONNECTION_REFUSED` sin server si el exit code fuera real.
+
+### Solución Implementada
+
+- **Funnel post-login (D6)**: `lib/auth/post-login.ts` — `postLoginPath` puro y client-safe: LOCKED→`/` (defensivo), `mustChange`→`/change-password` (no-op documentado `@future Fase M` — el claim no existe en la sesión todavía), TEMPORARY→`/verify-email?email=…` (encodeURIComponent), ACTIVE+`admin.access`→`/admin` (vía `hasCapability`, nunca `role === '...'`), resto→`/dashboard`. Las 5 páginas auth con sesión existente redirigen por el mismo funnel.
+- **UI de auth (D1/D2/D3)**: `components/auth/` con `login-form` (`signIn("credentials",{redirect:false})` → sesión → funnel; error siempre genérico sin diagnosticar — `authorize()` returns null para pass mala/user inexistente/LOCKED), `register-form` (usa `registerSchema` de lib, client más estricto que el route — O4; 429 consume Retry-After de body **y** header — O1), `verify-email-form` (props `{email,isNew}`; `?new=1` = register no emite OTP → estado "sent" con CTA resend sin auto-dispatch; cooldown 60 s como estado+`useEffect` interval sin hook nuevo; resend consume SOLO `data.message`, nunca `data.code` de dev — O3), `forgot-password-form` (3 campos — contrato REAL destructivo en 1 request del route, D1; éxito → **siempre** copy genérica anti-enumeración → redirect con el email local parseado — O5) y `reset-password-form` (2 pasos: `verify-reset-code` → `reset-password` + CTA resend con cooldown, D2). `auth-api-errors.ts` — `mapAuthApiError` puro (status/código → clave de dictionary; copy vive en es/en, no literals) + `authErrorMessage` (429 con Retry-After, 403 `ACCOUNT_LOCKED`, 400 inline del server, 404/500 genérico).
+- **Páginas**: `/login` y `/register` reemplazan placeholders; `/verify-email`, `/forgot-password` y `/reset-password` son nuevas (server components: `auth()` → sesión → funnel; `searchParams` Promise de Next 16 saneado con `emailSchema` — inválido → form sin precarga). `lib/marketing/reserved-slugs.ts` += `verify-email`, `forgot-password`, `reset-password` (defensivo contra el CMS).
+- **signOut (D4)**: `sign-out-button.tsx` = 2 pasos — `POST /api/auth/logout` best-effort (la route borra sesión DB + audit y necesita la cookie JWT viva) → `signOut({redirectTo:"/"})` (limpia cookies). Montado en `app/admin/layout.tsx` (con `ml-auto` — O1, el header no tiene justify-between) y en `components/layout/header-with-notifications.tsx` (área privada).
+- **i18n**: namespace `auth` de los dictionaries expandido de placeholders a copy real (`login.*`, `register.*`, `verify.*`, `forgot.*`, `reset.*`, `signOut.*`, `errors.*`); parity es↔en automática vía `dictionaries-parity.test.ts`.
+- **Gates honestos (D5)**: `lib/modules/harness/gates.js` — `api_tests`/`e2e_tests` con `bash -c 'set -o pipefail; …'` (el exit real de Playwright no se pierde en el pipe a tail), `severity:"error"` (un test roto detiene el checklist), sin `optional` y `timeout:300_000` (default 120 s no cubre una suite Playwright). CI (`ci.yml`) jamás invoca `--api`/`--e2e` como gate → el flip no afecta CI. `marketing-public.spec.ts` (5 tests) y `notifications.spec.ts` reciben el `test.skip(!(await serverUp()))` que ya usaban los otros 9 specs → **0 tests fallando sin server** = gates verdes por skips ambientales, no por exit forzado. Anti-regresión: `tests/unit/harness-gates.test.ts` assertúa pipefail+severity+timeout en el registry.
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/auth/post-login.ts`, `components/auth/auth-api-errors.ts`, `components/auth/login-form.tsx`, `components/auth/register-form.tsx`, `components/auth/verify-email-form.tsx`, `components/auth/forgot-password-form.tsx`, `components/auth/reset-password-form.tsx`, `components/auth/sign-out-button.tsx`, `app/(public)/verify-email/page.tsx`, `app/(public)/forgot-password/page.tsx`, `app/(public)/reset-password/page.tsx`, `tests/unit/post-login.test.ts`, `tests/unit/harness-gates.test.ts`, `tests/e2e/auth-login.spec.ts`
+- **Editados**: `lib/auth/schemas.ts` (+`forgotPasswordSchema` — único schema faltante, espejo del route inline; los 5 existentes intactos), `app/(public)/login/page.tsx`, `app/(public)/register/page.tsx`, `app/admin/layout.tsx`, `components/layout/header-with-notifications.tsx`, `lib/i18n/dictionaries/es.ts`, `lib/i18n/dictionaries/en.ts`, `lib/modules/harness/gates.js`, `lib/marketing/reserved-slugs.ts`, `tests/e2e/marketing-public.spec.ts` (+serverUp skip), `tests/e2e/notifications.spec.ts` (+serverUp skip), `FEATURES.md`, `ARCHITECTURE.md`
+- **Sin cambios (verificado)**: `app/api/**` (0 endpoints tocados/creados), `auth.ts`, `lib/auth/role-utils.ts`, `lib/auth/admin-guard.ts`, `lib/auth/protected-routes.ts`, `lib/api-docs/spec.ts` (0 endpoints nuevos), `playwright.config.ts`, `.github/workflows/*`, `drizzle/**`, `.env.example` (**sin variables nuevas**)
+
+### Tests
+
+- Unit (Jest): `tests/unit/post-login.test.ts` (8 tests: 5 caminos + TEMPORARY sin email + precedencia `mustChange`>TEMPORARY + sesión vacía) y `tests/unit/harness-gates.test.ts` (9 tests anti-regresión del registry: pipefail + severity error + sin optional + timeout 300 s + flags CLI).
+- E2E (Playwright): `tests/e2e/auth-login.spec.ts` (sin sesión → form visible; happy-path login **vía UI real** fill+submit → `/dashboard` → signOut → `/`), skips ambientales `serverUp` + `DATABASE_URL`. Specs parcheados: `marketing-public.spec.ts` y `notifications.spec.ts` ahora skipean sin server (6 tests que fallarían con `ERR_CONNECTION_REFUSED`).
+- Regresión: `npx tsc --noEmit` 0 · `pnpm run lint` 0 errores · `pnpm run test:unit` verde · harness `--typecheck --lint --tests --features --env-vars --api-integration` sin fallas · `--e2e` sin server → verde por skips (demostración de gates honestos).
+
+### Notas de alcance
+
+- **Endpoints intactos**: los 8 routes auth existentes no cambian; la UI consume sus shapes reales (incluye el mismatch documentado forgot-password = 3 campos destructivos, D1).
+- **Hallazgos pre-existentes candidatos a Fase M** (no fix aquí): `resend-code` responde 404 en email inexistente (enumeración vía rate-limited endpoint); claim `mustChange`/`/change-password` (no-op D6); deuda de API tests de los 7 endpoints auth sin cobertura (solo `signin` tiene).
+- **Smoke visual manual pendiente de @qa-release** con server + `qa-j-pg:5433/skeleton` (register→verify→login→dashboard→logout); demo del gate bloqueante (spec rota temporal → `--e2e` fail → revert) también es de @qa-release.
+
 ## ✨ Fase K — i18n público es+en (traducciones de contenido) — 2026-10-31
 
 > status: released
