@@ -17,6 +17,8 @@
     "db:studio": "drizzle-kit studio",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "npx tsx scripts/migrate.ts",
+    "db:verify": "node scripts/verify-migration-columns.js",
+    "smoke": "node scripts/smoke.mjs",
     "seed:marketing": "npx tsx scripts/seed-marketing.ts",
     "seed:i18n": "npx tsx scripts/seed-i18n-en.ts",
     "seed:terms": "npx tsx scripts/seed-terms.ts",

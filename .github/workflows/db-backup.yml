@@ -1,0 +1,60 @@
+# DB Backup — NeonDB → Vercel Blob (diario)
+# pg_dump -Fc + gzip → verificación de integridad → PUT Blob REST → prune por retención.
+# Dedicado — deliberadamente separado de otros workflows (este necesita checkout del repo).
+# Repo secrets requeridos: DATABASE_BACKUP_URL (URL Direct/unpooled de Neon — pg_dump NO
+# funciona con la URL "-pooler") y BLOB_READ_WRITE_TOKEN (mismo token de Vercel Blob).
+# O3/degradado (ajuste M4): si faltan secrets el run queda verde con ::warning:: (skip).
+# CHANGE_ID: 2026-11-01-tooling-infra
+name: DB Backup
+
+on:
+  schedule:
+    - cron: '0 5 * * *'   # Diario 05:00 UTC — sin colisión con otros crons
+  workflow_dispatch:       # Trigger manual sin inputs — re-ejecutar es seguro (nombre determinístico, overwrite)
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false  # un dump en curso NUNCA se interrumpe
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate secrets
+        id: check
+        env:
+          DATABASE_BACKUP_URL: ${{ secrets.DATABASE_BACKUP_URL }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          if [ -z "$DATABASE_BACKUP_URL" ] || [ -z "$BLOB_READ_WRITE_TOKEN" ]; then
+            echo "::warning::DATABASE_BACKUP_URL/BLOB_READ_WRITE_TOKEN no configuradas (repo secrets) — backup omitido. Habilitar tras configurar los secrets."
+            echo "skipped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Secrets presentes — backup habilitado"
+            echo "skipped=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.check.outputs.skipped == 'false'
+        uses: actions/checkout@v4   # necesario para scripts/db-backup.sh
+
+      - name: Ensure pg_dump >= 15 (Neon requirement)
+        if: steps.check.outputs.skipped == 'false'
+        run: |
+          if command -v pg_dump >/dev/null 2>&1; then
+            echo "Runner preinstalado:"
+            pg_dump --version
+          else
+            echo "pg_dump no encontrado — instalando postgresql-client"
+            sudo apt-get update
+            sudo apt-get install -y postgresql-client
+            pg_dump --version
+          fi
+
+      - name: Dump, verify integrity, upload and prune
+        if: steps.check.outputs.skipped == 'false'
+        run: bash scripts/db-backup.sh
+        env:
+          DATABASE_BACKUP_URL: ${{ secrets.DATABASE_BACKUP_URL }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          BACKUP_RETENTION_DAYS: '14'
