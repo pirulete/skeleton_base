@@ -6,8 +6,10 @@
  */
 import { test, expect } from "@playwright/test";
 import {
+  BASE_URL,
   createUser,
   deleteUserByEmail,
+  serverUp,
   signIn,
 } from "../api/admin/marketing/helpers";
 
@@ -15,6 +17,10 @@ const USER_EMAIL = `e2e-notif-${Date.now()}@test.local`;
 const USER_PASSWORD = "TestPass123!";
 
 test.describe("Notification inbox — E2E", () => {
+  test.beforeEach(async () => {
+    test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+  });
+
   test("Sin sesión → redirect a login", async ({ page }) => {
     await page.goto("/notifications");
     await page.waitForURL(/\/login/, { timeout: 10_000 });

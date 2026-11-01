@@ -1,11 +1,16 @@
 /**
  * E2E test — Marketing CMS público.
  * Verifica que las páginas públicas renderizan correctamente.
- * Requiere servidor corriendo en http://localhost:3000.
+ * Requiere servidor corriendo en http://localhost:3000 (skip ambiental si no).
  */
 import { test, expect } from "@playwright/test";
+import { BASE_URL, serverUp } from "../api/admin/marketing/helpers";
 
 test.describe("Marketing CMS — Public Pages", () => {
+  test.beforeEach(async () => {
+    test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+  });
+
   test("Home page renders (static fallback or CMS)", async ({ page }) => {
     await page.goto("/");
     // Debe renderizar algo (fallback estático o CMS data-driven)
