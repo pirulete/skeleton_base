@@ -19,6 +19,7 @@ concurrency:
 permissions:
   contents: read
   checks: read
+  actions: read  # /actions/runs (gate CI-del-sha G1) lo exige con GITHUB_TOKEN
 
 jobs:
   smoke-prod:
@@ -88,8 +89,39 @@ jobs:
           done
           echo "production sirve el deploy de $EXPECTED_SHA en $BASE/api/health (intento $attempt)"
 
-      # pendiente: portar scripts/smoke.mjs de latampay (fuera de alcance Fase G)
-      # — el paso se activa solo cuando el script exista, sin editar este workflow.
+      # G1 (Fase O, D6 + BLOCKING-1 del design-review): el smoke NO debe correr
+      # si la CI del sha desplegado está roja — detecta merges con validate
+      # fallido. Fuente = Actions Runs API (head_sha + branch=main; sus objetos
+      # SÍ traen head_branch) + selección testeada en
+      # scripts/select-validate-check.js (`commits/{sha}/check-runs` no filtra
+      # por rama — incidente 41128757564). CON POLLING ×50 ≈17 min: ci.yml y
+      # post-deploy.yml se disparan en el mismo push y la CI de ese sha recién
+      # está arrancando (patrón probado de latampay, no single-shot).
+      - name: Verify CI del sha en verde (G1)
+        if: steps.vars.outputs.skipped == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="${{ github.sha }}"
+          for i in $(seq 1 50); do
+            CONC=$(gh api "repos/${{ github.repository }}/actions/runs?head_sha=$SHA&branch=main" --jq '.workflow_runs' | node scripts/select-validate-check.js || echo "pending")
+            case "$CONC" in
+              success|neutral|skipped)
+                echo "CI de main ($CONC) verde para $SHA"
+                exit 0 ;;
+              failure|cancelled|timed_out|action_required|startup_failure|error)
+                echo "::error::CI de main en '$CONC' para $SHA — smoke omitido"
+                exit 1 ;;
+              *)
+                echo "::warning::CI de main en '$CONC' (intento $i/50) — esperando..."
+                sleep 20 ;;
+            esac
+          done
+          echo "::error::timeout (≈17 min) esperando CI de main para $SHA"
+          exit 1
+
+      # El paso se activa solo cuando scripts/smoke.mjs existe (hashFiles) —
+      # portado en la Fase O (D7); GITHUB_SHA activa el check de sha del deploy.
       - name: Smoke público
         if: steps.vars.outputs.skipped == 'false' && hashFiles('scripts/smoke.mjs') != ''
         run: |
