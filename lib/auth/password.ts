@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { randomBytes } from "crypto";
 
 /**
  * Valida que un hash sea bcrypt ($2a/$2b/$2y, 60 chars) antes de llamar a compare().
@@ -29,4 +30,28 @@ export async function comparePassword(password: string, hash: string): Promise<b
     console.error("[auth] Error comparando hash bcrypt:", error);
     return false;
   }
+}
+
+/**
+ * Genera un password temporal de 16 chars (base64url de 12 bytes aleatorios,
+ * A-Z/a-z/dígitos/`-`/`_`) — Fase M §4 (D3). Se muestra UNA sola vez en el
+ * 201 de `POST /api/admin/users`; jamás se persiste en claro (solo su hash).
+ *
+ * O1 (design-review): base64url NO garantiza el triplet mayúscula/minúscula/
+ * dígito que exige `passwordSchema` (el login valida contra ese schema ANTES
+ * de bcrypt) — un temporal sin dígito recibiría 400 intermitente en el
+ * login del usuario creado. Se regenera hasta cumplir los 3 regex (máx. 10
+ * intentos; con 64 chars de charset la probabilidad de fallo por generación
+ * es ~10^-2 → el throw es defensivo, jamás alcanzable con randomBytes real).
+ * El guard de entropía mínima protege si el generador se sustituye.
+ */
+export function generateTemporaryPassword(): string {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const password = randomBytes(12).toString("base64url");
+    if (password.length < 12 || new Set(password).size < 8) continue;
+    if (/[A-Z]/.test(password) && /[a-z]/.test(password) && /[0-9]/.test(password)) {
+      return password;
+    }
+  }
+  throw new Error("[auth] No se pudo generar un password temporal que cumpla passwordSchema");
 }

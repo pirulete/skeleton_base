@@ -20,8 +20,8 @@ import { localizePath } from "@/lib/i18n/paths"
  *   "enviar código" (sin auto-dispatch: el usuario ve el estado y decide).
  * - Sin `?new=1` (tras forgot-password, que SÍ emite OTP) → modo código+resend.
  * Cooldown de resend = estado + `useEffect` interval (sin hook nuevo, O-focus).
- * resend-code en dev devuelve `code` en el body → la UI consume SOLO
- * `data.message` (O3) — nunca renderiza `data.code`.
+ * resend-code responde SIEMPRE el mismo body genérico (D5 anti-enumeración,
+ * sin `code` ni `isExistingCode`) → la UI solo dispara el toast (O3).
  */
 export function VerifyEmailForm({ email, isNew }: { email: string | null; isNew: boolean }) {
   const locale = useLocale()
@@ -87,14 +87,15 @@ export function VerifyEmailForm({ email, isNew }: { email: string | null; isNew:
         body: JSON.stringify({ email: parsed.data }),
       })
       if (res.ok) {
-        // Body NO se pinta (O3: en dev trae `code`); solo se dispara el toast.
+        // Body genérico (D5); solo se dispara el toast.
         toast.success(t.auth.verify.sentToast)
         setSent(true)
         const retryAfter = Number(res.headers.get("Retry-After"))
         setCooldown(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60)
         return
       }
-      // 404 (email filtrado por el server) → copy genérica vía authErrorMessage (§2).
+      // 400/429 → copy genérica vía authErrorMessage (el server ya no
+      // distingue existencia del email, D5).
       const body = await res.json().catch(() => null)
       setError(authErrorMessage(res.status, body, t.auth, res.headers.get("Retry-After")))
     } catch {

@@ -85,13 +85,14 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
         body: JSON.stringify({ email: parsed.data }),
       })
       if (res.ok) {
-        // Body NO se pinta (O3: en dev trae `code`); solo se dispara el toast.
+        // Body genérico (D5); solo se dispara el toast.
         toast.success(t.auth.reset.sentToast)
         const retryAfter = Number(res.headers.get("Retry-After"))
         setCooldown(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60)
         return
       }
-      // 404 (email filtrado por el server) → copy genérica vía authErrorMessage (§2).
+      // 400/429 → copy genérica vía authErrorMessage (el server ya no
+      // distingue existencia del email, D5).
       const body = await res.json().catch(() => null)
       setError(authErrorMessage(res.status, body, t.auth, res.headers.get("Retry-After")))
     } catch {

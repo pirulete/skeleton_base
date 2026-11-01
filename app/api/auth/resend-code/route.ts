@@ -33,15 +33,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { email } = resendSchema.parse(body);
 
-    // Verificar que el usuario existe
+    // Query corre SIEMPRE antes del branch (anti-oráculo de timing, D5).
     const user = await getUserByEmail(email);
 
-    if (!user) {
-      console.log("[auth] Usuario no encontrado:", email);
-      return NextResponse.json(
-        { error: "Usuario no encontrado" },
-        { status: 404 }
+    // D5 (anti-enumeración): respuesta idéntica con o sin email registrado.
+    const genericResponse = () =>
+      NextResponse.json(
+        { success: true, message: "Si el correo existe, se enviaron instrucciones." },
+        { status: 200 }
       );
+
+    if (!user) {
+      console.log("[auth] resend-code: email no registrado (respuesta genérica)");
+      return genericResponse();
     }
 
     // Buscar código existente válido del día actual
@@ -64,8 +68,8 @@ export async function POST(request: NextRequest) {
       codeDate.setHours(0, 0, 0, 0);
 
       if (codeDate.getTime() === today.getTime()) {
-        // Reutilizar código existente del día
-        console.log("[auth] ✓ Reutilizando código existente del día:", existingVerification.code);
+        // Reutilizar código existente del día (el valor NUNCA se loggea)
+        console.log("[auth] ✓ Reutilizando código existente del día");
         code = existingVerification.code;
         expiresAt = existingVerification.expiresAt;
         isExistingCode = true;
@@ -102,15 +106,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json(
-      {
-        success: true,
-        message: isExistingCode ? "Código del día reutilizado" : "Código reenviado a tu email",
-        code: process.env.NODE_ENV === "development" ? code : undefined,
-        isExistingCode,
-      },
-      { status: 200 }
-    );
+    // D5: mismo shape genérico que el camino sin usuario — sin `isExistingCode`
+    // ni `code` (el helper dev-only también se elimina: la UI solo toastea).
+    return genericResponse();
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(

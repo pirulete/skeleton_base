@@ -22,6 +22,7 @@
  * Guards disponibles (lib/auth/admin-guard.ts):
  *   - guardUser(session)                  → 401 / 403 LOCKED (TEMPORARY y ACTIVE)
  *   - guardAdmin(session, capability?)    → 401/403; 2º param opcional default 'admin.access'
+ *   - validatePasswordChange(session)     → 401 / 403 LOCKED o TEMPORARY sin verificar (Fase M §2.7)
  *   - validateUser()                      → página `(app)`
  *   - validateAdmin(capability?)          → página /admin (default 'admin.access')
  */
@@ -38,6 +39,12 @@ export const routeProtection = {
     allowedStatuses: ['ACTIVE'],
     description: 'Actualiza el perfil propio',
   },
+  'POST /api/user/change-password': {
+    guard: 'validatePasswordChange (guardUser + TEMPORARY requerido verificado)',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Cambio de password propio; TEMPORARY → ACTIVE post-commit (Fase M §2.7)',
+    audit: 'auditChangePassword(user)',
+  },
 
   // ─── ADMIN USERS (solo SUPER_ADMIN — referencia, Fase C) ────────
   'GET /api/admin/users': {
@@ -52,8 +59,40 @@ export const routeProtection = {
     capability: 'users.manage',
     allowedStatuses: ['ACTIVE'],
     roles: ['SUPER_ADMIN'],
-    description: 'Crea usuario',
-    audit: 'auditCreate(user)',
+    description: 'Crea usuario (201 + temporaryPassword 1 vez; nace TEMPORARY + emailVerifiedAt)',
+    audit: 'auditUserCreated(user)',
+  },
+  'GET /api/admin/users/[id]': {
+    guard: 'guardAdmin',
+    capability: 'users.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Lee usuario por id (404 si no existe; sin passwordHash)',
+  },
+  'PATCH /api/admin/users/[id]/role': {
+    guard: 'guardAdmin',
+    capability: 'users.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Cambia rol (409 SELF_DEMOTE / LAST_SUPER_ADMIN)',
+    audit: 'auditUserUpdated(user, field=role)',
+  },
+  'PATCH /api/admin/users/[id]/status': {
+    guard: 'guardAdmin',
+    capability: 'users.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Lock/unlock (409 SELF_LOCK / LAST_SUPER_ADMIN; LOCKED surte efecto en el siguiente request)',
+    audit: 'auditUserUpdated(user, field=status)',
+  },
+
+  // ─── ADMIN AUDIT — solo lectura (Fase M) ────────────────────────
+  'GET /api/admin/audit': {
+    guard: 'guardAdmin',
+    capability: 'audit.view',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Lista audit_logs con filtros actor/action/from/to (cero mutaciones)',
   },
 
   // ─── ADMIN MARKETING (CMS) — contenido: los 3 roles ─────────────

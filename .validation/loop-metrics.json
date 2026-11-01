@@ -119,8 +119,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "auth"
+    },
+    {
+      "changeId": "2026-11-01-admin-backoffice",
+      "timestamp": "2026-11-01T08:27:07.235Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 10973577,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "admin"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-11-01T05:23:54.616Z"
+  "updatedAt": "2026-11-01T08:27:07.236Z"
 }

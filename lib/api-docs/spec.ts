@@ -15,6 +15,11 @@ import { adminGalleriesPaths, adminGalleriesTags } from './paths/admin-galleries
 import { publicGalleriesPaths, publicGalleriesTags } from './paths/public-galleries'
 import { gallerySchemas } from './schemas/galleries'
 import { adminTranslationsPaths, adminTranslationsTags } from './paths/admin-translations'
+import { adminUsersPaths, adminUsersTags } from './paths/admin-users'
+import { adminAuditPaths, adminAuditTags } from './paths/admin-audit'
+import { userChangePasswordPaths, userChangePasswordTags } from './paths/user-change-password'
+import { usersSchemas } from './schemas/users'
+import { auditSchemas } from './schemas/audit'
 
 const spec = {
   openapi: '3.0.3',
@@ -112,14 +117,14 @@ const spec = {
       post: {
         tags: ['Auth'],
         summary: 'Reenviar código de verificación',
-        description: 'Reenvía un nuevo código de verificación al email del usuario. Reutiliza el código del día si existe.',
+        description:
+          'Reenvía un nuevo código de verificación. D5 (anti-enumeración): responde SIEMPRE el mismo 200 genérico con o sin email registrado; reutiliza el código del día si existe.',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/EmailOnlyInput' } } },
         },
         responses: {
-          '200': { description: 'Código reenviado' },
-          '404': { description: 'Usuario no encontrado' },
+          '200': { description: 'Respuesta genérica idéntica (registrado o no)' },
           '429': { description: 'Demasiadas solicitudes (rate limit)' },
         },
       },
@@ -299,11 +304,11 @@ const spec = {
 // en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
 const apiSpec = {
   ...spec,
-  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags, adminTranslationsTags],
-  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths, ...adminTranslationsPaths },
+  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags, adminTranslationsTags, adminUsersTags, adminAuditTags, userChangePasswordTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths, ...adminTranslationsPaths, ...adminUsersPaths, ...adminAuditPaths, ...userChangePasswordPaths },
   components: {
     ...spec.components,
-    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas },
+    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas, ...usersSchemas, ...auditSchemas },
   },
 }
 

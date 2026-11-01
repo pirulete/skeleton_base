@@ -9,7 +9,7 @@ describe("postLoginPath", () => {
     expect(postLoginPath({ status: "LOCKED", role: "USER", email: "a@b.c" })).toBe("/");
   });
 
-  it("mustChange === true → /change-password (no-op hasta Fase M)", () => {
+  it("mustChange === true → /change-password (Fase M: claim activo, D1)", () => {
     expect(postLoginPath({ status: "ACTIVE", role: "USER", mustChange: true })).toBe(
       "/change-password"
     );

@@ -66,6 +66,31 @@ export function guardUser(session: any): NextResponse | null {
 }
 
 /**
+ * Guard del endpoint `POST /api/user/change-password` (Fase M, §2.7).
+ * Semántica: TEMPORARY **verificado** permitido (password temporal de admin),
+ * ACTIVE permitido (cambio voluntario), LOCKED denegado.
+ * - sin sesión → 401; LOCKED → 403; TEMPORARY sin verificar → 403 (su flujo
+ *   es `/verify-email`, no el cambio de password).
+ * `mustChange` es la señal de "verificado" sin tocar la DB de nuevo: es el
+ * claim derivado D1 (`TEMPORARY && emailVerifiedAt != null`), recalculado
+ * por request en el callback `jwt`.
+ * Exportado para el route handler (no aplica a `/api/admin/*`: esos guards
+ * exigen ACTIVE y un usuario con claim es TEMPORARY → 403 de todos modos).
+ */
+export function validatePasswordChange(session: any): NextResponse | null {
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: "No autenticado" }, { status: 401 })
+  }
+  if (session.user.status === 'LOCKED') {
+    return NextResponse.json({ error: "No autorizado" }, { status: 403 })
+  }
+  if (session.user.status === 'TEMPORARY' && session.user.mustChange !== true) {
+    return NextResponse.json({ error: "No autorizado" }, { status: 403 })
+  }
+  return null
+}
+
+/**
  * API admin: 401 sin sesión, 403 sin rol/capacidad/estado.
  * Default `admin.access` → los 3 roles (retrocompatible con los handlers
  * marketing que llaman `guardAdmin(session)`); los endpoints no-content deben

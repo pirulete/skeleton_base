@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "crypto";
 import { emailSchema } from "@/lib/auth/schemas";
 import { isBcryptHash, comparePassword } from "@/lib/auth/password";
+import { deriveMustChangePassword } from "@/lib/auth/must-change";
 import { requiresTermsAcceptance } from "@/lib/db/queries/terms";
 import { getSessionConfig } from "@/lib/db/queries/session-config";
 
@@ -93,6 +94,7 @@ async function validateCredentials(email: string, password: string) {
       status: user.status,
       role: user.role,
       avatarUrl: user.avatarUrl || null,
+      emailVerifiedAt: user.emailVerifiedAt,
       sessionToken: sessionToken,
     };
   } catch (error) {
@@ -123,6 +125,7 @@ async function getUserById(id: string) {
       status: user.status,
       role: user.role,
       avatarUrl: user.avatarUrl || null,
+      emailVerifiedAt: user.emailVerifiedAt,
     };
   } catch (error) {
     console.error("[auth] Error obteniendo usuario por ID:", error);
@@ -181,6 +184,9 @@ export const authConfig = {
         token.status = user.status;
         token.role = user.role;
         token.avatarUrl = user.avatarUrl || null;
+        // Fase M (D1): claim DERIVADO, sin columna — TEMPORARY + email verificado
+        // ⇒ password temporal de admin que debe cambiarse en el primer login.
+        token.mustChangePassword = deriveMustChangePassword(user.status, user.emailVerifiedAt);
         // @ts-expect-error - sessionToken added to JWT for session management, not in base type
         token.sessionToken = user.sessionToken;
         return token;
@@ -196,6 +202,12 @@ export const authConfig = {
           token.status = freshUser.status;
           token.role = freshUser.role;
           token.avatarUrl = freshUser.avatarUrl || null;
+          // Fase M (D1): recalculado en cada request → sesiones vivas se
+          // corrigen solas (tras change-password ACTIVE ⇒ claim false).
+          token.mustChangePassword = deriveMustChangePassword(
+            freshUser.status,
+            freshUser.emailVerifiedAt
+          );
         }
 
         // Terms & Conditions check: set flag if ACTIVE user hasn't accepted current terms
@@ -252,6 +264,9 @@ export const authConfig = {
       session.user.role = token.role as string;
       session.user.avatarUrl = (token.avatarUrl as string | null | undefined) ?? null;
       session.user.requiresTermsAcceptance = (token.requiresTermsAcceptance as boolean) ?? false;
+      // Fase M (D1): el claim llega al cliente como `mustChange` (nombre del
+      // contract de postLoginPath, lib/auth/post-login.ts).
+      session.user.mustChange = (token.mustChangePassword as boolean) ?? false;
 
       return session;
     },

@@ -1,5 +1,53 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase M — Back-office completo: users CRUD + audit viewer + change-password — 2026-11-01
+
+> status: released
+> release: v0.2
+> date: 2026-11-01
+> change_id: 2026-11-01-admin-backoffice
+> module: admin
+> tags: [admin, auth, users, audit, api, ui]
+
+### Problema
+
+El skeleton no tenía back-office de usuarios: cero endpoints de gestión (`/api/admin/users` no existía), cero visor de auditoría (audit_logs se escribía pero nadie lo leía) y el claim `mustChange` del funnel post-login era un no-op — `/change-password` ni siquiera tenía página ni endpoint. Un admin no podía crear usuarios, asignar roles, bloquear cuentas ni revisar qué se había auditado; un usuario TEMPORARY con email verificado no tenía cómo completar su primer login con una contraseña propia.
+
+### Solución Implementada
+
+- **Claim derivado (D1, hecho por @auth-security)**: `mustChangePassword = status === 'TEMPORARY' && emailVerifiedAt != null`, recalculado en cada request por el `jwt` callback (que ya relee la DB) — cero migraciones, sesiones vivas se corrigen solas. `lib/auth/must-change.ts` (helper puro testable).
+- **7 endpoints nuevos (D12)**: `GET/POST /api/admin/users` (list paginado con filtros search/role/status + create 201 con `temporaryPassword` SOLO en esa respuesta, 409 `EMAIL_TAKEN` case-insensitive), `GET /api/admin/users/[id]` (404 defensivo para uuid malformado), `PATCH .../role` (orden estricto 404 → canAssignRole → 409 `SELF_DEMOTE` → 409 `LAST_SUPER_ADMIN`; O2: null→404), `PATCH .../status` (input `["ACTIVE","LOCKED"]` sin TEMPORARY; 409 `SELF_LOCK`/`LAST_SUPER_ADMIN`; D9: el lock surte efecto en el siguiente request sin tocar `sessions`), `GET /api/admin/audit` (filtros actorId/action/from/to, **cero mutaciones**), `POST /api/user/change-password` (guard `validatePasswordChange`: exige password actual — D7 —; TEMPORARY → ACTIVE post-commit — D2 —; audit `auditChangePassword`). Audit vía wrappers existentes `auditUserCreated`/`auditUserUpdated(field,from,to)` (§3.3, sin inventar `auditRoleChanged`).
+- **Fix O1 (design-review)**: `generateTemporaryPassword` ahora regenera hasta cumplir el triplet mayúscula/minúscula/dígito de `passwordSchema` (máx. 10 intentos, throw defensivo) — antes un ~6.3% de temporales recibían 400 de validación en el login (bloqueante del E2E).
+- **Join aditivo O4**: `listAuditLogs` hace `leftJoin users` → `actorEmail` en la respuesta (sin migración): el visor muestra el email del actor en vez de un UUID opaco.
+- **Validations reescritas**: `lib/validations/user.ts` (4 roles, sin phone/status/failedAttempts en create, `userAdminUpdateSchema` eliminado — cero consumidores) + `lib/validations/audit.ts` (Zod coerce date → fechas inválidas = 400, nunca crash).
+- **UI admin**: `/admin/users` (server `validateAdmin('users.manage')` + fetch inicial real; `users-table.tsx` con filtros rol/estado por URL + A12 re-mount por key, `create-user-dialog.tsx` muestra el temporal UNA vez con Copy + aviso "no volverá a mostrarse", `user-actions.tsx` Select de rol + lock/unlock con AlertDialog, 409 → Sonner con mensaje del código), `/admin/audit` (`validateAdmin('audit.view')`; `audit-table.tsx` solo lectura, filtros action, metadata JSON colapsable con `<details>` nativo), nav condicional D11 en `app/admin/layout.tsx` (links Usuarios/Auditoría solo con `users.manage`/`audit.view`).
+- **UI change-password (D10)**: `app/(public)/change-password/` (chrome público, igual que /login) + `change-password-form.tsx` (3 campos, helper text "contraseña temporal del administrador"; éxito → sesión fresca + `postLoginPath` — claim stale resuelto §9). Namespace `changePassword` en dictionaries es+en (paridad). `change-password` añadido a reserved-slugs.
+- **API docs**: 7 ops (D12) — `lib/api-docs/paths/admin-users.ts` (5) + `lib/api-docs/paths/admin-audit.ts` (1) + `lib/api-docs/paths/user-change-password.ts` (1) + `lib/api-docs/schemas/users.ts` + `lib/api-docs/schemas/audit.ts`, compose en `lib/api-docs/spec.ts`; resend-code doc corregido (D5: sin 404).
+
+### Archivos Modificados
+
+- **Nuevos**: `app/api/admin/users/route.ts`, `app/api/admin/users/[id]/route.ts`, `app/api/admin/users/[id]/role/route.ts`, `app/api/admin/users/[id]/status/route.ts`, `app/api/admin/audit/route.ts`, `app/api/user/change-password/route.ts`, `lib/validations/audit.ts`, `app/admin/users/page.tsx`, `app/admin/audit/page.tsx`, `app/(public)/change-password/page.tsx`, `components/admin/users/users-table.tsx`, `components/admin/users/create-user-dialog.tsx`, `components/admin/users/user-actions.tsx`, `components/admin/audit/audit-table.tsx`, `components/auth/change-password-form.tsx`, `lib/api-docs/paths/admin-users.ts`, `lib/api-docs/paths/admin-audit.ts`, `lib/api-docs/paths/user-change-password.ts`, `lib/api-docs/schemas/users.ts`, `lib/api-docs/schemas/audit.ts`, `tests/unit/validations-user.test.ts`, `tests/unit/validations-audit.test.ts`, `tests/api/admin/users/guard.spec.ts`, `tests/api/admin/users/users-happy.spec.ts`, `tests/api/admin/audit/guard.spec.ts`, `tests/api/admin/audit/audit-happy.spec.ts`, `tests/api/user/change-password.spec.ts`, `tests/api/auth/register-happy.spec.ts`, `tests/api/auth/verify-email-happy.spec.ts`, `tests/api/auth/resend-code-happy.spec.ts`, `tests/api/auth/forgot-password-happy.spec.ts`, `tests/api/auth/reset-password-happy.spec.ts`, `tests/api/auth/logout-happy.spec.ts`, `tests/e2e/admin-users.spec.ts`, `tests/e2e/change-password.spec.ts`
+- **Editados**: `lib/auth/password.ts` (fix O1 triplet), `lib/validations/user.ts` (reescrito), `lib/db/queries/audit.ts` (join aditivo actorEmail — O4), `lib/api-docs/spec.ts` (compose 7 ops + fix resend-code), `app/admin/layout.tsx` (nav condicional D11), `lib/i18n/dictionaries/es.ts` + `en.ts` (+`changePassword.*`), `lib/marketing/reserved-slugs.ts` (+change-password), `tests/unit/password-temp.test.ts` (triplet O1), `tests/unit/db/audit-queries.test.ts` (mock leftJoin + actorEmail), `FEATURES.md`, `ARCHITECTURE.md`
+- **Sin cambios (verificado)**: `lib/db/schema.ts`, `drizzle/**` (0 DDL — AC5), `lib/auth/role-utils.ts`, `lib/auth/admin-guard.ts` (validatePasswordChange ya existía del Paso 2), `lib/audit/helpers.ts` (wrappers ya existían), `lib/db/queries/users.ts` (ya expandido por @db-engineer), `app/api/auth/resend-code|forgot-password` (fixes D5/D6 ya aplicados por @auth-security), `components/auth/login-form.tsx` (el wiring postLoginPath ya usaba `session.user.mustChange`), `.env.example` (**sin variables nuevas**), `package.json`
+
+### Tests
+
+- Unit (Jest): `tests/unit/validations-user.test.ts` (17: enums 4 roles, default USER, sin phone/status, clamps), `tests/unit/validations-audit.test.ts` (9: defaults, clamps, uuid, fechas inválidas → safeParse fail), `tests/unit/password-temp.test.ts` (+1 test O1: 300 generaciones siempre cumplen passwordSchema), `tests/unit/db/audit-queries.test.ts` (actualizado: mock leftJoin + actorEmail).
+- API (Playwright, skips ambientales): `tests/api/admin/users/guard.spec.ts` (401 + 403 USER/EDITOR/ADMIN × 4 rutas), `tests/api/admin/users/users-happy.spec.ts` (SQL real: create 201 + temp 1 vez + triplet → list → get → role 200 + audit → 409 SELF_DEMOTE → democión 2º SA → 409 SELF_LOCK → lock/unlock → 400 TEMPORARY → 404s → 409 EMAIL_TAKEN), `tests/api/admin/audit/guard.spec.ts` (401/403 + cero mutaciones), `tests/api/admin/audit/audit-happy.spec.ts` (logs reales + actorEmail + filtros action/actor/from/to + 400s Zod), `tests/api/user/change-password.spec.ts` (guard 401/403 LOCKED/403 TEMPORARY-sin-claim + happy: TEMPORARY+verificado → change → ACTIVE en DB + audit + 400s).
+- **Deuda A11 saldada**: 6 happy-paths auth con SQL real PG local — `register`, `verify-email`, `resend-code`, `forgot-password`, `reset-password`, `logout` (+`signin` ya existente = 7).
+- E2E (Playwright): `admin-users.spec.ts` (sin sesión → login; SUPER_ADMIN crear→temp visible→rol→lock con verificación SQL; ADMIN → redirect dashboard), `change-password.spec.ts` (sin sesión → login; TEMPORARY+verificado → login UI → /change-password → change → /dashboard + ACTIVE en DB; 400 incorrecta se queda en la página).
+- Regresión: `npx tsc --noEmit` 0 · `pnpm run lint` 0 errores · `pnpm run test:unit` 811 tests verdes (62 suites) · Playwright api+e2e sin fails (skips ambientales documentados).
+
+### Variables de Entorno
+
+Ninguna nueva. Los happy-paths API/E2E usan `DATABASE_URL` opcional (PG local `qa:qa@localhost:5433/skeleton` o NeonDB); sin ella skipean gracefully.
+
+### Notas de alcance
+
+- Sin DELETE de usuarios (D4): la forma operativa de baja es `status='LOCKED'`; la UI no muestra botón de borrar.
+- `forgot-password`/`reset-password` siguen teniendo el contrato destructivo 3-campos de Fase L (out-of-scope del paquete).
+- Las ramas 409 `LAST_SUPER_ADMIN` son inalcanzables vía API con el guard `users.manage` (SUPER_ADMIN-only: el actor siempre cuenta en `countSuperAdmins`) — cubiertas como ramas puras en `role-utils-fase-m.test.ts`.
+
 ## ✨ Fase L — UI de auth completa + postLogin + signOut + gates honestos — 2026-11-01
 
 > status: released

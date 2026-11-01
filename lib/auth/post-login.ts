@@ -16,9 +16,10 @@ export interface PostLoginUser {
  * Ruta destino tras un login exitoso.
  * Orden (D6, ratificado en technical-design §1):
  * 1. LOCKED → `/` — defensivo: `authorize()` ya bloquea LOCKED (contrato-first).
- * 2. `mustChange === true` → `/change-password` — **no-op hasta Fase M**
- *    (@future Fase M: el claim no existe en la sesión todavía y ningún call
- *    site lo emite; el flag se llama `mustChange` por decisión del spec).
+ * 2. `mustChange === true` → `/change-password` — **rama activa desde Fase M**:
+ *    el claim `mustChangePassword` (D1, derivado TEMPORARY + email verificado)
+ *    llega a la sesión como `session.user.mustChange` y la ruta/endpoint ya
+ *    existen (`app/(public)/change-password` + `POST /api/user/change-password`).
  * 3. TEMPORARY → `/verify-email?email=…` (encodeURIComponent).
  * 4. ACTIVE + `admin.access` → `/admin` (hasCapability, jamás comparación directa).
  * 5. resto → `/dashboard`.

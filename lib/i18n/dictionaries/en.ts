@@ -90,6 +90,18 @@ export const en: Dictionary = {
       haveCode: "Already have a code?",
       reset: "Reset password",
     },
+    changePassword: {
+      title: "Change your password",
+      description: "Set a permanent password for your account.",
+      currentPassword: "Current password",
+      currentHelper: "If an administrator created your account, use the temporary password they gave you.",
+      newPassword: "New password",
+      confirmPassword: "Confirm password",
+      submit: "Save password",
+      submitting: "Saving…",
+      successToast: "Password updated",
+      incorrectCurrent: "The current password is not correct",
+    },
     reset: {
       title: "Reset password",
       step1: {

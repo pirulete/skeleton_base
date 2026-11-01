@@ -92,6 +92,18 @@ export const es = {
       haveCode: "¿Ya tienes un código?",
       reset: "Restablecer contraseña",
     },
+    changePassword: {
+      title: "Cambia tu contraseña",
+      description: "Define una contraseña permanente para tu cuenta.",
+      currentPassword: "Contraseña actual",
+      currentHelper: "Si un administrador creó tu cuenta, usa la contraseña temporal que te proporcionó.",
+      newPassword: "Nueva contraseña",
+      confirmPassword: "Confirmar contraseña",
+      submit: "Guardar contraseña",
+      submitting: "Guardando…",
+      successToast: "Contraseña actualizada",
+      incorrectCurrent: "La contraseña actual no es correcta",
+    },
     reset: {
       title: "Restablecer contraseña",
       step1: {

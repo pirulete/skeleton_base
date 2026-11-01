@@ -146,6 +146,44 @@ export async function auditChangePassword(
   })
 }
 
+// ─── Users back-office (Fase M, §3.3) ────────────────────────────────────────
+
+/**
+ * Registrar creación de usuario por admin (POST /api/admin/users).
+ * `entityId` = usuario CREADO; el actor va en `context.userId` (audit_logs.user_id).
+ * Consumidor: @admin-engineer — `auditUserCreated(created.id, session.user.id, {email, role}, {ipAddress, userAgent})`.
+ */
+export async function auditUserCreated(
+  userId: string,
+  actorId: string,
+  newValues: Record<string, any>,
+  context: Omit<AuditContext, 'userId'>
+) {
+  return auditCreate('user', userId, newValues, { ...context, userId: actorId })
+}
+
+/**
+ * Registrar actualización de usuario por admin (PATCH role/status).
+ * `entityId` = usuario afectado; el actor va en `context.userId`.
+ * metadata duplica `{field, from, to}` para que el visor de auditoría lo muestre
+ * sin parsear oldValues/newValues.
+ * Consumidor: @admin-engineer — `auditUserUpdated(target.id, session.user.id, 'role', from, to, {ipAddress, userAgent})`.
+ */
+export async function auditUserUpdated(
+  userId: string,
+  actorId: string,
+  field: string,
+  from: unknown,
+  to: unknown,
+  context: Omit<AuditContext, 'userId'>
+) {
+  return auditUpdate('user', userId, { [field]: from }, { [field]: to }, {
+    ...context,
+    userId: actorId,
+    metadata: { field, from, to, ...context.metadata },
+  })
+}
+
 /**
  * Registrar reset de contraseña
  */

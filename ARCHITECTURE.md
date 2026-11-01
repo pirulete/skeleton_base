@@ -62,11 +62,14 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
   - `app/admin/media/` — media library (`page.tsx` con guard `media.manage` + estado degradado)
   - `app/admin/contacts/` — bandeja de contactos (`page.tsx` con guard `contacts.view` + banner degradado si falta la tabla)
   - `app/admin/galleries/` — galerías del CMS (`page.tsx` con guard `galleries.manage` + panel `?g={id}`)
+  - `app/admin/users/` — gestión de usuarios (`page.tsx` con guard `users.manage`, solo SUPER_ADMIN)
+  - `app/admin/audit/` — visor de auditoría (`page.tsx` con guard `audit.view`, solo SUPER_ADMIN, solo lectura)
 - `app/api/` — route handlers
   - `app/api/auth/` — endpoints de autenticación
   - `app/api/user/` — endpoints del usuario autenticado
     - `app/api/user/push/` — push subscriptions Web Push/VAPID (vapid-key, subscription, click)
     - `app/api/user/notifications/` — inbox (listado paginado, mark-read, soft-delete, unread-count, preferencias)
+    - `app/api/user/change-password/` — cambio propio (guard `validatePasswordChange`; TEMPORARY → ACTIVE post-commit)
   - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit y persistencia en `contact_messages` + `galleries/[key]` galería cacheada)
   - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
     - `app/api/admin/marketing/` — CRUD del CMS (pages, sections, blog, products, categories, settings, revalidate)
@@ -74,9 +77,11 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
     - `app/api/admin/media/` — media library (GET list + POST upload, DELETE `[id]`; guard `media.manage`)
     - `app/api/admin/contacts/` — bandeja de contactos (GET list paginado + PATCH `[id]` triage; guard `contacts.view`)
     - `app/api/admin/galleries/` — galerías del CMS (GET/POST list-create, GET/PATCH/DELETE `[id]`, POST `images`, PATCH/DELETE `images/[imageId]`; guard `galleries.manage`)
+    - `app/api/admin/users/` — gestión de usuarios (GET/POST list-create con temporaryPassword 1 vez, GET `[id]`, PATCH `role`, PATCH `status`; guard `users.manage`)
+    - `app/api/admin/audit/` — visor de auditoría (SOLO GET list con filtros actor/action/from/to; guard `audit.view`; cero mutaciones)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
-  - `components/auth/` — UI de auth (Fase L): `login-form.tsx` (signIn credentials redirect:false → sesión → `postLoginPath`), `register-form.tsx`, `verify-email-form.tsx` (OTP + resend cooldown), `forgot-password-form.tsx` (3 campos, contrato real destructivo), `reset-password-form.tsx` (2 pasos), `sign-out-button.tsx` (2 pasos: POST logout → signOut()), `auth-api-errors.ts` (mapAuthApiError puro status/código → clave dictionary)
+  - `components/auth/` — UI de auth (Fase L): `login-form.tsx` (signIn credentials redirect:false → sesión → `postLoginPath`), `register-form.tsx`, `verify-email-form.tsx` (OTP + resend cooldown), `forgot-password-form.tsx` (3 campos, contrato real destructivo), `reset-password-form.tsx` (2 pasos), `change-password-form.tsx` (Fase M: 3 campos, exige actual, éxito → sesión fresca + `postLoginPath`), `sign-out-button.tsx` (2 pasos: POST logout → signOut()), `auth-api-errors.ts` (mapAuthApiError puro status/código → clave dictionary)
   - `components/marketing/` — render público del CMS: `blocks/` (11 block types), `block-renderer.tsx`, `section-block.tsx` (dispatcher `DOMAIN_BLOCKS`), `block-states.tsx`, `post-content.tsx`
   - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
   - `components/notifications/` — infraestructura push/inbox client: `service-worker-registrar.tsx` (registra `/sw.js`), `push-soft-prompt.tsx`, `preference-toggles.tsx`, `notification-badge.tsx`, `notification-dropdown.tsx`, `notification-item.tsx`, `notification-filters.tsx`, `empty-state.tsx`
@@ -84,19 +89,21 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
   - `components/admin/media/` — media library (`media-grid.tsx` browse/borrar/copy-URL + `upload-dialog.tsx`)
   - `components/admin/contacts/` — bandeja de contactos (`contacts-table.tsx` filtro/paginación + `contact-detail-dialog.tsx` triage + `contact-status-badge.tsx`)
   - `components/admin/galleries/` — galerías del CMS (`gallery-list.tsx` tabla/create/delete + `gallery-panel.tsx` detalle de imágenes + `gallery-upload-dialog.tsx` file XOR url)
+  - `components/admin/users/` — gestión de usuarios (`users-table.tsx` filtros/A12 + `create-user-dialog.tsx` temporaryPassword 1 vez + `user-actions.tsx` Select rol + lock/unlock AlertDialog)
+  - `components/admin/audit/` — visor de auditoría (`audit-table.tsx` solo lectura, actorEmail via join O4, metadata JSON colapsable)
   - `components/preview/` — mockups efímeros (se eliminan al implementar)
 - `hooks/` — hooks custom
   - `hooks/use-push-subscription.ts` — suscripción Web Push (VAPID, PushManager, pushsubscriptionchange)
   - `hooks/use-notifications.ts` — inbox client (lista paginada, unread polling 30s, mark-read, soft-delete, preferencias)
 - `public/` — assets estáticos; `public/sw.js` es el Service Worker de push (estático, sin build)
 - `lib/` — lógica de negocio
-  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`, `queries/contacts.ts`, `queries/galleries.ts`)
+  - `lib/db/` — schema Drizzle + queries (`queries/marketing/` para el CMS, `queries/notifications.ts`, `queries/session-config.ts`, `queries/contacts.ts`, `queries/galleries.ts`, `queries/users.ts`, `queries/audit.ts`)
   - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder
   - `lib/notifications/` — motor de notificaciones: `engine.ts` (inbox-first + dedup por groupId + dispatch), `events.ts` (tipos de evento), `priority.ts` (P1-P3 + TYPE_ICONS), `triggers.ts` (ejemplos: `account.welcome`, `account.email_verified`)
   - `lib/push/` — infraestructura Web Push: `sender.ts` (web-push + VAPID, manejo 404/410 → revoke), `preferences.ts` (canal/categoría), `push-log.ts` (log de envíos)
   - `lib/modules/harness/` — módulos del harness de validación: `risk-policy.ts` (tipos RiskLevel/RiskResult)
   - `lib/policy/` — reglas de riesgo: `risk-rules.js` (CJS, JSDoc types, patrones de archivos sensibles)
-  - `lib/auth/` — guards, validaciones, schemas, funnel (`admin-guard.ts`, `password.ts`, `protected-routes.ts`, `post-login.ts` — `postLoginPath` puro: LOCKED→`/` · mustChange→`/change-password` (no-op Fase M) · TEMPORARY→`/verify-email` · ACTIVE+admin.access→`/admin` · resto→`/dashboard`)
+  - `lib/auth/` — guards, validaciones, schemas, funnel (`admin-guard.ts`, `password.ts`, `protected-routes.ts`, `post-login.ts` — `postLoginPath` puro: LOCKED→`/` · mustChange→`/change-password` (rama activa desde Fase M: claim derivado TEMPORARY+verificado) · TEMPORARY→`/verify-email` · ACTIVE+admin.access→`/admin` · resto→`/dashboard`)
   - `lib/audit/` — helpers de auditoría (20+ eventos: auth, avatar, terms, push, notifications, marketing)
   - `lib/api-docs/` — spec OpenAPI de endpoints
   - `lib/blob/` — cliente Vercel Blob REST (`client.ts`: `blobPut`/`blobDelete`/`isBlobConfigured`, x-api-version 12, override `BLOB_API_URL`)
@@ -171,6 +178,23 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 - **UI**: `/admin/galleries` (server component `validateAdmin('galleries.manage')` → EDITOR/USER redirect); `gallery-list.tsx` (tabla + search + paginación + create dialog + delete confirm Sonner, selección via `?g={id}`), `gallery-panel.tsx` (rename/descripción, grid de imágenes con alt, toggle `isActive`, reorder ↑↓ = 2 PATCH de swap, delete), `gallery-upload-dialog.tsx` (file XOR url); banner degradado sin `BLOB_READ_WRITE_TOKEN` (upload deshabilitado, CRUD DB operativo); nav "Galerías" en `app/admin/layout.tsx`.
 - **Block público (11º)**: `gallerySchema` en `BLOCK_TYPE_REGISTRY` (config `{ galleryKey, title?, subtitle? }`); block server `components/marketing/blocks/gallery.tsx` (`getCachedGallery` → null si vacío) + `gallery-carousel.tsx` (crossfade opacity, dots `aria-current`, keyboard ←/→, a11y, `unoptimized` aspect 16/9); preview client en `BLOCKS`; dispatcher server `components/marketing/section-block.tsx` (`DOMAIN_BLOCKS = { gallery }` con fallback a `BlockRenderer`); form admin `section-type-forms/gallery-form.tsx` (dropdown de galerías).
 - **Docs**: entries en `lib/api-docs/paths/admin-galleries.ts` (8 ops) + `lib/api-docs/paths/public-galleries.ts` + `lib/api-docs/schemas/galleries.ts` (compose en `spec.ts`).
+
+### Back-office Users + Audit (Fase M)
+
+- **Cero migraciones (AC5)**: no se toca `lib/db/schema.ts` ni `drizzle/`. Lectura/escritura sobre `users` y `audit_logs` existentes; el claim `mustChangePassword` es **derivado del JWT** (`status === 'TEMPORARY' && emailVerifiedAt != null`, `lib/auth/must-change.ts`), recalculado por request en el callback `jwt` (que ya relee la DB) → sesiones vivas se corrigen solas.
+- **7 endpoints** (guard `users.manage`/`audit.view` = solo SUPER_ADMIN, audit en toda mutación):
+  - `GET/POST /api/admin/users` — list paginado (`userListQuerySchema`: limit 1..100 / offset / search ILIKE escapado / role / status) + create `adminCreateUserSchema` (4 roles, sin phone/status): el password temporal (16 chars, **triplet A-Z/a-z/dígito garantizado** — fix O1) lo genera el servidor, se hashea con bcrypt y el claro se emite **SOLO en el 201**; el usuario nace `TEMPORARY` + `emailVerifiedAt = now()` (D3). 409 `EMAIL_TAKEN` case-insensitive.
+  - `GET /api/admin/users/[id]` — 200/404 (uuid malformado → 404, el lookup no filtra formato).
+  - `PATCH /api/admin/users/[id]/role` — orden estricto 404 → `canAssignRole` (defensivo) → 409 `SELF_DEMOTE` (`wouldSelfDemote`) → 409 `LAST_SUPER_ADMIN` (`wouldDemoteLastSuperAdmin` + `countSuperAdmins`); O2: `updateUserRole` null → 404. Sin `auditRoleChanged` — usa `auditUserUpdated(field='role', from, to)`.
+  - `PATCH /api/admin/users/[id]/status` — input `["ACTIVE","LOCKED"]` (sin TEMPORARY: el admin no re-verifica emails); 409 `SELF_LOCK` / `LAST_SUPER_ADMIN`; D9: el lock surte efecto en el **siguiente request** del lockeado (el `jwt` callback relee status → guards rechazan LOCKED), sin tocar `sessions`.
+  - `GET /api/admin/audit` — SOLO GET (cero mutaciones): filtros `actorId/action/from/to` (`auditListQuerySchema`, `z.coerce.date` → fecha inválida = 400 Zod); `listAuditLogs` con **join aditivo `leftJoin users` → `actorEmail`** (O4, sin migración).
+  - `POST /api/user/change-password` — guard `validatePasswordChange` (401 sin sesión / 403 LOCKED / 403 TEMPORARY sin claim); exige el password actual (D7: `changePasswordSchema` + `verifyAndUpdatePassword` bcrypt.compare; fallo → 400 `PASSWORD_INCORRECT` genérico); si era TEMPORARY → `status → ACTIVE` post-commit (D2, fin de la derivación mustChange); audit `auditChangePassword`.
+- **Queries**: `lib/db/queries/users.ts` (`listUsers`/`countUsers` con where compartido + ILIKE escapado, `getUserByIdSafe`, `createUserByAdmin` (hash ya calculado, email lowercase), `updateUserRole`/`updateUserStatus` por id con `.returning` de **columnas seguras sin `passwordHash`**) y `lib/db/queries/audit.ts` (`listAuditLogs`/`countAuditLogs` con alias del contrato `actorId→userId`, `action→actionType` + join O4).
+- **Validations**: `lib/validations/user.ts` (reescrito: `ROLES` 4 values, `adminCreateUserSchema`, `userRoleSchema`, `userStatusSchema` sin TEMPORARY, `userListQuerySchema`; `userAdminUpdateSchema` eliminado) + `lib/validations/audit.ts`.
+- **UI**: `/admin/users` (`validateAdmin('users.manage')` + fetch inicial real; `users-table.tsx` filtros rol/estado por URL con **A12 re-mount por `key`**, `create-user-dialog.tsx` muestra `temporaryPassword` UNA vez con Copy + aviso "no volverá a mostrarse", `user-actions.tsx` Select de rol + lock/unlock con AlertDialog; 409 → Sonner con mensaje del código) y `/admin/audit` (`validateAdmin('audit.view')`; `audit-table.tsx` actor email + filtros action + metadata JSON colapsable con `<details>`); nav condicional D11 en `app/admin/layout.tsx` (`hasCapability(role, 'users.manage'/'audit.view')`).
+- **Flujo de cambio forzado**: admin crea usuario → login (authorize OK, TEMPORARY no bloquea) → `jwt`: mustChangePassword=true → `postLoginPath` → `/change-password` (`app/(public)/change-password/` — D10, chrome público; `change-password-form.tsx` con helper text "contraseña temporal del administrador") → `POST /api/user/change-password` → ACTIVE → siguiente request: claim=false → `/dashboard` (o `/admin` si tiene `admin.access`).
+- **D4**: **sin DELETE de usuarios** (ni hard ni soft — no existe `deleted_at` y no se migra); la baja operativa es `status='LOCKED'`.
+- **Docs**: 7 ops en `lib/api-docs/paths/{admin-users,admin-audit,user-change-password}.ts` + `schemas/{users,audit}.ts`; 7 entradas en `lib/auth/protected-routes.ts`.
 
 ### Borradores versionados (Fase J)
 

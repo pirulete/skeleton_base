@@ -62,9 +62,12 @@ export async function POST(request: NextRequest) {
     const firstName = user.firstName || "";
     await sendVerificationEmail(validatedData.email, verificationCode, firstName);
 
+    // D6 (anti-enumeración): ambos caminos responden el MISMO 200 genérico.
+    // El message diferenciado del camino existente ("Contraseña actualizada…")
+    // era un oráculo de enumeración residual — unificado aquí.
     return NextResponse.json({
       success: true,
-      message: "Contraseña actualizada. Tu cuenta está en estado TEMPORARY y requiere verificación.",
+      message: "Si el correo existe, se enviaron instrucciones.",
     }, { status: 200 });
 
   } catch (error) {

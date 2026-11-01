@@ -1,6 +1,7 @@
 import Link from "next/link"
-import { Image as ImageIcon, Images, Languages, Layers, Mail } from "lucide-react"
+import { Image as ImageIcon, Images, Languages, Layers, Mail, ScrollText, Users } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
+import { hasCapability } from "@/lib/auth/role-utils"
 import { SignOutButton } from "@/components/auth/sign-out-button"
 
 export default async function AdminLayout({
@@ -8,7 +9,7 @@ export default async function AdminLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  await validateAdmin()
+  const session = await validateAdmin()
 
   return (
     <div className="min-h-screen">
@@ -51,6 +52,26 @@ export default async function AdminLayout({
               <Languages className="h-4 w-4" aria-hidden />
               Traducciones
             </Link>
+            {/* D11: links condicionales por capability — sin vías muertas
+                para ADMIN/EDITOR (esos roles serían redirigidos al dashboard). */}
+            {hasCapability(session.user.role, "users.manage") && (
+              <Link
+                href="/admin/users"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Users className="h-4 w-4" aria-hidden />
+                Usuarios
+              </Link>
+            )}
+            {hasCapability(session.user.role, "audit.view") && (
+              <Link
+                href="/admin/audit"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ScrollText className="h-4 w-4" aria-hidden />
+                Auditoría
+              </Link>
+            )}
           </nav>
           {/* Fase L (O1): el header no tiene justify-between → ml-auto empuja
               el botón al extremo derecho sin reestructurar el nav. */}
