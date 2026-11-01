@@ -86,7 +86,9 @@ test.describe("Preview real — E2E tab Preview del editor", () => {
       // (5) Reordenar → persist real → refresh ?v= del iframe y sin banner dirty (AC3/AC7)
       const srcBefore = await frame.getAttribute("src");
       await page.getByRole("tab", { name: "Editar" }).click();
-      await page.getByRole("button", { name: "Mover abajo" }).click(); // 0 → 1 (optimista + PUT)
+      // .first(): el habilitado de la 1ª sección; el de la última está disabled
+      // y hace que getByRole resuelva a 2 elementos (strict mode violation).
+      await page.getByRole("button", { name: "Mover abajo" }).first().click(); // 0 → 1 (optimista + PUT)
       await expect(page.getByText("Orden guardado")).toBeVisible({ timeout: 10_000 });
       await page.getByRole("tab", { name: "Preview" }).click();
       await expect.poll(async () => frame.getAttribute("src"), { timeout: 10_000 }).not.toBe(srcBefore);

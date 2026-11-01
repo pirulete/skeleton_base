@@ -1,14 +1,11 @@
 {
   "status": "pass",
-  "last_validated": "2026-11-01T11:06:18.078Z",
-  "gates_passed": 21,
+  "last_validated": "2026-11-01T22:45:29.171Z",
+  "gates_passed": 23,
   "gates_failed": 0,
-  "gates_warning": 2,
+  "gates_warning": 0,
   "failed_gates": [],
-  "warning_gates": [
-    "api_integration",
-    "file_size"
-  ],
+  "warning_gates": [],
   "risk_level": "LOW",
   "gates_run": [
     "typecheck",
@@ -35,6 +32,6 @@
     "coverage_check",
     "loop_metrics"
   ],
-  "test_coverage_delta": 0,
-  "message": "⚠️ All 21 gates passed, 2 warning(s): [api_integration] API Integration Tests, [file_size] File size"
+  "test_coverage_delta": 1,
+  "message": "✅ All 23 gates passed."
 }

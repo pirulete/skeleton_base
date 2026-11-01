@@ -29,7 +29,10 @@ const imageCreateFormSchema = z.object({
 });
 
 function isUniqueViolation(error: unknown): boolean {
-  return (error as { code?: string } | null)?.code === "23505";
+  // drizzle-orm 0.45 envuelve el error del driver en DrizzleQueryError:
+  // `code` vive en `.cause.code` (no en el error raíz).
+  const err = error as { code?: string; cause?: { code?: string } } | null;
+  return err?.code === "23505" || err?.cause?.code === "23505";
 }
 
 /**

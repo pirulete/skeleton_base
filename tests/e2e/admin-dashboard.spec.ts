@@ -53,10 +53,14 @@ test.describe("Admin dashboard — E2E /admin", () => {
         timeout: 10_000,
       });
 
-      // Cards de métricas.
-      await expect(page.getByText("Usuarios")).toBeVisible({ timeout: 10_000 });
-      await expect(page.getByText("Sesiones activas")).toBeVisible();
-      await expect(page.getByText("Términos")).toBeVisible();
+      // Cards de métricas — scope al <main> del dashboard: el header (nav) y el
+      // link "Gestionar usuarios →" también contienen esos literals (strict mode).
+      const main = page.getByRole("main");
+      await expect(main.getByText("Usuarios", { exact: true })).toBeVisible({
+        timeout: 10_000,
+      });
+      await expect(main.getByText("Sesiones activas")).toBeVisible();
+      await expect(main.getByText("Términos", { exact: true })).toBeVisible();
 
       // Click navega a /admin/users (flujo real navegable).
       await page.getByRole("link", { name: "Gestionar usuarios" }).click();

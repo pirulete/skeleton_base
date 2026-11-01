@@ -39,6 +39,12 @@ const securityHeaders = [
 ]
 
 const nextConfig = {
+  // BUG-3 fix (Fase I → Next 16): streaming metadata (default) manda el shell
+  // con HTTP 200 ANTES de resolver generateMetadata → notFound() del guard de
+  // /preview quedaba soft-404. htmlLimitedBots /.*/ lo desactiva: metadata
+  // bloquea el render (como para bots HTML) → el guard decide el status ANTES
+  // del flush (docs loading.md §Status Codes). Trade-off: TTFB +metadata.
+  htmlLimitedBots: /.*/,
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns: [

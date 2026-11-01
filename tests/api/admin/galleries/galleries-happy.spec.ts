@@ -38,6 +38,8 @@ test.describe("Admin galleries — happy-path", () => {
 
   let tableReady = false;
   let ctx: Awaited<ReturnType<typeof createAdminContext>> | null = null;
+  // true solo cuando la prueba final (:248) completó su DELETE — ver afterAll.
+  let cascadeTestDone = false;
 
   test.beforeAll(async () => {
     // Verificación de columna post-migración (regla AGENTS.md): el migrador
@@ -56,7 +58,12 @@ test.describe("Admin galleries — happy-path", () => {
 
   test.afterAll(async () => {
     await ctx?.dispose();
-    if (tableReady) {
+    // Con retries, Playwright ejecuta afterAll en el worker viejo ANTES del
+    // retry (el retry corre en un worker nuevo que re-ejecuta beforeAll):
+    // borrar la galería aquí destruiría el estado del reintento de :248.
+    // Si :248 pasó, ella misma ya borró su galería; este DELETE es red de
+    // seguridad y solo se arma cuando la prueba final completó.
+    if (tableReady && cascadeTestDone) {
       const pool = getPool();
       await pool.query(`DELETE FROM galleries WHERE key LIKE $1`, [`happy-gal-%`]);
     }
@@ -254,6 +261,7 @@ test.describe("Admin galleries — happy-path", () => {
 
     const list = await ctx!.get(`/api/admin/galleries?search=${GALLERY_KEY}`);
     const found = (await list.json()).galleries.find((g: Json) => g.key === GALLERY_KEY);
+    expect(found).toBeTruthy();
     expect(found.imageCount).toBeGreaterThanOrEqual(1);
     const galleryId = found.id as string;
 
@@ -274,5 +282,7 @@ test.describe("Admin galleries — happy-path", () => {
 
     const again = await ctx!.delete(`/api/admin/galleries/${galleryId}`);
     expect(again.status()).toBe(404);
+
+    cascadeTestDone = true;
   });
 });

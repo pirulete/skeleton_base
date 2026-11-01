@@ -11,6 +11,26 @@ export type GalleryWithCounts = Gallery & {
   activeImageCount: number;
 };
 
+/**
+ * Conteos correlacionados del listado admin.
+ * drizzle-orm 0.45.2 re-renderiza los objetos columna de los campos `sql`
+ * SIN calificar la tabla dentro del builder (`where "gallery_id" = "id"` →
+ * auto-referencia dentro del subquery → count siempre 0). La correlación se
+ * escribe como SQL literal con calificación explícita (los nombres coinciden
+ * con el schema Drizzle). Test de regresión: tests/unit/galleries/list-counts-sql.test.ts
+ */
+export const galleryCountFields = {
+  imageCount: sql<number>`(
+    select count(*)::int from "gallery_images"
+    where "gallery_images"."gallery_id" = "galleries"."id"
+  )`,
+  activeImageCount: sql<number>`(
+    select count(*)::int from "gallery_images"
+    where "gallery_images"."gallery_id" = "galleries"."id"
+      and "gallery_images"."is_active" = true
+  )`,
+};
+
 /** Lista paginada de galerías (createdAt desc) con conteos de imágenes. */
 export async function listGalleries(
   opts: { limit?: number; offset?: number; search?: string } = {}
@@ -32,14 +52,7 @@ export async function listGalleries(
       description: galleries.description,
       createdAt: galleries.createdAt,
       updatedAt: galleries.updatedAt,
-      imageCount: sql<number>`(
-        select count(*)::int from ${galleryImages}
-        where ${galleryImages.galleryId} = ${galleries.id}
-      )`,
-      activeImageCount: sql<number>`(
-        select count(*)::int from ${galleryImages}
-        where ${galleryImages.galleryId} = ${galleries.id} and ${galleryImages.isActive} = true
-      )`,
+      ...galleryCountFields,
     })
     .from(galleries)
     .where(where)
