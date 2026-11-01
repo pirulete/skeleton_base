@@ -87,20 +87,15 @@ export function VerifyEmailForm({ email, isNew }: { email: string | null; isNew:
         body: JSON.stringify({ email: parsed.data }),
       })
       if (res.ok) {
-        // Solo data.message (O3): el body de dev trae `code` y jamás se renderiza.
-        await res.json().catch(() => null)
+        // Body NO se pinta (O3: en dev trae `code`); solo se dispara el toast.
         toast.success(t.auth.verify.sentToast)
         setSent(true)
         const retryAfter = Number(res.headers.get("Retry-After"))
         setCooldown(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60)
         return
       }
+      // 404 (email filtrado por el server) → copy genérica vía authErrorMessage (§2).
       const body = await res.json().catch(() => null)
-      if (res.status === 404) {
-        // El server ya filtró; la UI no diagnostica (§2).
-        setError(t.auth.generic)
-        return
-      }
       setError(authErrorMessage(res.status, body, t.auth, res.headers.get("Retry-After")))
     } catch {
       setError(t.auth.networkError)

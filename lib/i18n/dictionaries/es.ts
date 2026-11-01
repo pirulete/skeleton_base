@@ -31,7 +31,6 @@ export const es = {
   },
   auth: {
     back: "Volver",
-    emailLabel: "Email",
     invalidData: "Datos inválidos",
     passwordsMismatch: "Las contraseñas no coinciden",
     networkError: "No se pudo conectar. Inténtalo de nuevo.",
@@ -96,7 +95,6 @@ export const es = {
     reset: {
       title: "Restablecer contraseña",
       step1: {
-        title: "Verifica tu código",
         description: "Introduce el código de verificación que recibiste por email.",
         emailLabel: "Email",
         codeLabel: "Código de verificación",
@@ -104,7 +102,6 @@ export const es = {
         submitting: "Verificando…",
       },
       step2: {
-        title: "Nueva contraseña",
         description: "Define tu nueva contraseña.",
         newPassword: "Nueva contraseña",
         confirmPassword: "Confirmar contraseña",

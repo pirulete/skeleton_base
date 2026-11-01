@@ -29,7 +29,7 @@ type AuthApiBody = {
   retryAfter?: number
 } | null
 
-export function mapAuthApiError(
+function mapAuthApiError(
   status: number,
   body: AuthApiBody,
   retryAfterHeader?: string | null,

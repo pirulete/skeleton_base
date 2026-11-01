@@ -109,8 +109,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "marketing"
+    },
+    {
+      "changeId": "2026-11-01-auth-ui",
+      "timestamp": "2026-11-01T05:23:54.615Z",
+      "iterations": 0,
+      "gatesFailed": 0,
+      "loopDurationMs": 5632599,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "auth"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-10-31T21:47:15.162Z"
+  "updatedAt": "2026-11-01T05:23:54.616Z"
 }

@@ -29,7 +29,6 @@ export const en: Dictionary = {
   },
   auth: {
     back: "Back",
-    emailLabel: "Email",
     invalidData: "Invalid data",
     passwordsMismatch: "Passwords do not match",
     networkError: "Could not connect. Please try again.",
@@ -94,7 +93,6 @@ export const en: Dictionary = {
     reset: {
       title: "Reset password",
       step1: {
-        title: "Verify your code",
         description: "Enter the verification code you received by email.",
         emailLabel: "Email",
         codeLabel: "Verification code",
@@ -102,7 +100,6 @@ export const en: Dictionary = {
         submitting: "Verifying…",
       },
       step2: {
-        title: "New password",
         description: "Set your new password.",
         newPassword: "New password",
         confirmPassword: "Confirm password",
