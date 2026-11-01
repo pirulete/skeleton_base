@@ -1,6 +1,7 @@
 import Link from "next/link"
 import { Image as ImageIcon, Images, Languages, Layers, Mail } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
+import { SignOutButton } from "@/components/auth/sign-out-button"
 
 export default async function AdminLayout({
   children,
@@ -51,6 +52,9 @@ export default async function AdminLayout({
               Traducciones
             </Link>
           </nav>
+          {/* Fase L (O1): el header no tiene justify-between → ml-auto empuja
+              el botón al extremo derecho sin reestructurar el nav. */}
+          <SignOutButton className="ml-auto" />
         </div>
       </header>
       {children}
