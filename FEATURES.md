@@ -1,5 +1,48 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase P — Multi-tenancy por schema Postgres (mecanismo dormante) — 2026-11-01
+
+> status: released
+> release: v0.2
+> date: 2026-11-01
+> change_id: 2026-11-01-multitenancy
+> module: db
+> tags: [multitenancy, db, auth, scaffold]
+
+### Problema
+
+El skeleton era single-tenant por diseño: `lib/db/index.ts` exponía un único pool contra `public` y no existía mecanismo para servir a varios clientes sin duplicar deploy/DB. Se necesitaba el cimiento de multi-tenancy (por schema Postgres, patrón de baches) como scaffold **dormante y 100% aditivo**: resolución de tenant por request, aislamiento real a nivel de schema, provisioning reproducible de tenants nuevos y tabla `tenants`, sin tocar el comportamiento actual (sin tenant configurado ⇒ byte-igual al baseline).
+
+### Solución Implementada
+
+- **Mecanismo de aislamiento (@db-engineer)**: `lib/db/tenant.ts` — `resolveTenantSlug` (orden header gated → subdominio → cookie → env → `null`), `sanitizeTenantSlug` anti path-injection (`^[a-z0-9_]{2,100}$`), `extractSubdomain` solo contra `NEXT_PUBLIC_TENANT_BASE_DOMAIN` configurado o `<slug>.localhost[:puerto]` (dev), `withTenant`/`withPublic` como Únicos emisores de `SET search_path` en runtime — siempre `SET LOCAL` dentro de transacción (nunca global: contamina el pool compartido), `TenantNotFoundError` (404) + `assertTenantExists`. Sin caché de tenants (YAGNI en P — ver @ponytail-reviewer).
+- **Anti-spoof (D4, revisión @auth-security)**: kill-switch `TENANT_ALLOW_HEADER` **default OFF** — el header `x-tenant-slug` solo se lee con `1`/`true` (en prod multi-tenant NUNCA se activa); usuarios/sesiones/audit siguen en `public` compartido con la capability matrix intacta (sin RBAC por tenant en P).
+- **Template + esquema por tenant (@db-engineer)**: `lib/db/tenant-schema.ts` — factory `tenantSchema(slug)` (enum `contact_status` sin calificar, resuelto vía search_path `slug, public`) + template `app_template` expuesto a drizzle-kit; migración `drizzle/0010_curly_namor.sql` = `CREATE SCHEMA app_template` + tabla `tenants` (slug unique, status, settings jsonb) + `app_template.contact_messages` (+ índice); `drizzle.config.ts` suma el tenant-schema. Regla anti-drift: toda migración que toque tabla tenant-domain actualiza **ambos** `schema.ts` y `tenant-schema.ts` (test de paridad).
+- **Provision idempotente (@db-engineer)**: `scripts/provision-tenant.ts` — descubre migraciones del `drizzle/meta/_journal.json` en orden idx (anti-drift sobre baches), selecciona solo statements `"app_template"` (el DDL público queda excluido; mixto ⇒ warn+skip), reemplaza slug, ejecuta en UNA transacción sobre `pg.Client` dedicado con `SET LOCAL search_path`, idempotente por statement (`to_regclass`/`pg_indexes`), rechaza `app_template`/malformado, `--dry-run` sin DB. **No** crea fila en `public.tenants` (registro = Fase Q).
+- **Retrocompat (D3)**: `public` = tenant por defecto; sin tenant la resolución → `null` → `lib/db/index.ts` byte-igual, cero route handlers tocan la resolución (dormante). El wiring de consumo llega en Fase Q/R como primera línea de cada route handler (nunca proxy/Edge — `pg` no corre en runtime Edge).
+- **Verificación AC-2 con PG local (@app-engineer)**: `tests/unit/tenant-isolation.test.ts` — integración SQL-directa con skip ambiental sin `DATABASE_URL` (patrón de los API tests): provisiona 2 tenants con el script real (CLI), escribe con `withTenant(A)` y verifica que las filas **no** se leen desde `withTenant(B)`, `withPublic` ni el `db` base (sin tenant = baseline), que `SHOW search_path` vuelve al default tras COMMIT y ROLLBACK, concurrencia pool max 5 sin cruzar schemas, idempotencia del provision y 404 de `assertTenantExists`. **0010 aplicada en PG local** (`pnpm run db:migrate` + `db:verify` ✅); Neon queda pendiente por convención.
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/db/tenant.ts`, `lib/db/tenant-schema.ts`, `lib/db/queries/tenant-queries.ts`, `scripts/provision-tenant.ts`, `drizzle/0010_curly_namor.sql`, `drizzle/meta/0010_snapshot.json`, `tests/unit/tenant-resolution.test.ts`, `tests/unit/tenant-schema.test.ts`, `tests/unit/provision-tenant.test.ts`, `tests/unit/tenant-isolation.test.ts`, `tests/unit/db/tenant-queries.test.ts`, `production_artifacts/2026-11-01-multitenancy/app-notes.md`
+- **Editados**: `lib/db/schema.ts` (+tabla `tenants`), `drizzle.config.ts` (+tenant-schema), `drizzle/meta/_journal.json` (idx 10), `.env.example` (+3 vars tenant), `ARCHITECTURE.md` (+sección Multi-tenancy), `FEATURES.md` (esta entrada)
+- **Sin cambios (verificado)**: `lib/db/index.ts` (byte-igual), `auth.ts` y `lib/auth/**`, `app/**` y `components/**` (cero route handlers/UI), `lib/api-docs/spec.ts` (cero endpoints nuevos — spec §9)
+
+### Tests
+
+- Unit (Jest, puros): `tests/unit/tenant-resolution.test.ts` (19: precedencia, kill-switch, sanitize, subdominio, 404, SET LOCAL-only), `tests/unit/tenant-schema.test.ts` (11: factory por slug, paridad contact_messages, DDL template), `tests/unit/provision-tenant.test.ts` (11: journal anti-drift, split, filtro, replace, rechazos), `tests/unit/db/tenant-queries.test.ts` (3: fila, null, error).
+- Unit + PG local (skip ambiental sin `DATABASE_URL`): `tests/unit/tenant-isolation.test.ts` (6: AC-2 aislamiento + COMMIT/ROLLBACK sin leakage + concurrencia, AC-4 idempotencia, AC-7 404, sanidad). Cómo correrlo: `DATABASE_URL="postgresql://qa:qa@localhost:5433/skeleton" npx jest tests/unit/tenant-isolation.test.ts --coverage=false` → **6/6 passed** (2026-11-01); sin DATABASE_URL → 6 skipped.
+- Sin API/E2E nuevos: cero endpoints y cero UI en P (justificado en spec §9 — el mecanismo está dormante).
+
+### Variables de Entorno
+
+- `TENANT_DEFAULT_SLUG=` (vacío ⇒ `null` = single-tenant), `NEXT_PUBLIC_TENANT_BASE_DOMAIN=` (vacío ⇒ solo `<slug>.localhost` en dev), `TENANT_ALLOW_HEADER=0` (kill-switch header, **default OFF**) — documentadas en `.env.example`. (Nota @ponytail-reviewer: `TENANT_CACHE_TTL_MS` del diseño fue eliminada en revisión — YAGNI en P dormante, ver `ponytail-review-report.md`.)
+
+### Pendientes
+
+- **0010 sin apply en Neon** (convención: migraciones se aplican en deploy): al aplicar correr `pnpm run db:migrate` + `pnpm run db:verify` y verificar `public.tenants` + schema `app_template` (checklist en `production_artifacts/2026-11-01-multitenancy/migration-notes.md`).
+- **Wiring de consumo (Fase Q/R)**: los route handlers aún no llaman `resolveTenant`/`withTenant` (dormante por diseño); registro CRUD de tenants + selector admin = Fase Q; consumo de endpoints existentes módulo a módulo = Fase Q/R.
+
 ## ✨ Fase O — Tooling/Infra: db-verify + backup, smoke + CI-sha gate, sesiones admin, Swagger UI, dashboard real, higiene de warnings — 2026-11-01
 
 > status: released

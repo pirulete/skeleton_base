@@ -535,3 +535,22 @@ export const contentTranslations = pgTable("content_translations", {
 
 export type ContentTranslation = typeof contentTranslations.$inferSelect;
 export type NewContentTranslation = typeof contentTranslations.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Multi-tenancy (v0.2 — Fase P, change 2026-11-01-multitenancy)
+// ---------------------------------------------------------------------------
+
+// Registro de tenants (spec §4.1): slug único sanitizado (^[a-z0-9_]{2,100}$,
+// validado en resolveTenantSlug/withTenant), SIN region/boundaries/user_tenants (D1).
+export const tenants = pgTable("tenants", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: varchar("slug", { length: 100 }).notNull().unique(),
+  name: varchar("name", { length: 255 }),
+  status: varchar("status", { length: 20 }).notNull().default("ACTIVE"),
+  settings: jsonb("settings").notNull().default({}),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+export type Tenant = typeof tenants.$inferSelect;
+export type NewTenant = typeof tenants.$inferInsert;
