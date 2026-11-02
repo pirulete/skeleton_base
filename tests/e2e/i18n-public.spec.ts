@@ -12,7 +12,7 @@
  * - proxy.ts inactivo (`/en` no responde 200): build/entorno sin el proxy.
  * @group e2e
  */
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { BASE_URL, serverUp } from "../api/admin/marketing/helpers";
 
 /** El proxy reescribe `/en` → `/` con header x-locale; sin proxy → 404/500. */
@@ -26,6 +26,22 @@ async function proxyActive(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Fase N: el banner de cookies (div[role=dialog] fixed z-50) tapa el switcher
+ * del footer e intercepta el click. Aceptar primero (mismo flujo que
+ * cookie-consent.spec.ts): writeConsent + reload → el banner desaparece.
+ */
+async function acceptCookieConsent(page: Page) {
+  const banner = page.getByRole("dialog", { name: "Cookies y analítica" });
+  try {
+    await expect(banner).toBeVisible({ timeout: 5_000 });
+  } catch {
+    return; // sin banner (consent ya tomado) → nada que aceptar
+  }
+  await page.getByRole("button", { name: "Aceptar", exact: true }).click();
+  await expect(banner).toBeHidden({ timeout: 10_000 }); // Aceptar ⇒ reload
 }
 
 test.describe("i18n público — E2E /en", () => {
@@ -47,6 +63,7 @@ test.describe("i18n público — E2E /en", () => {
 
   test("AC2: switcher ES→EN viaja al diccionario y /en sirve contenido", async ({ page }) => {
     await page.goto("/");
+    await acceptCookieConsent(page);
     const esH1 = (await page.locator("h1").first().textContent())?.trim() ?? "";
 
     // Navegación al diccionario EN: el link EN del switcher lleva a /en

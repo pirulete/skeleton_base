@@ -30,7 +30,15 @@ async function acceptTermsIfRedirected(page: Page, target: string) {
   await expect(modal).toBeVisible({ timeout: 10_000 });
   await modal.getByRole("checkbox").check();
   await modal.getByRole("button", { name: "Aceptar y continuar" }).click();
-  await expect(modal).toBeHidden({ timeout: 10_000 });
+  try {
+    await expect(modal).toBeHidden({ timeout: 3_000 });
+  } catch {
+    // El accept puede devolver 400 VERSION_NOT_CURRENT si la versión vigente se
+    // retiró (cleanup concurrente de terms-acceptance): recargar recalcula el
+    // claim server-side (sin versión vigente → sin modal).
+    await page.reload();
+    await expect(modal).toHaveCount(0, { timeout: 10_000 });
+  }
   await page.goto(target);
 }
 

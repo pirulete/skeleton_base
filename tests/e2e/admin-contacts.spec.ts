@@ -58,7 +58,9 @@ test.describe("Contacts — E2E /admin/contacts", () => {
       await expect(page.getByRole("dialog")).toBeVisible();
       await expect(page.getByRole("dialog").getByText(CONTACT_NAME)).toBeVisible();
 
-      await page.getByLabel("Estado").click();
+      // El nav del listado también tiene aria-label "Filtrar por estado" →
+      // scope al dialog del triage (strict mode: getByLabel global matchea 2).
+      await page.getByRole("dialog").getByLabel("Estado").click();
       await page.getByRole("option", { name: "Cerrado" }).click();
       await page.getByRole("button", { name: "Guardar cambios" }).click();
 

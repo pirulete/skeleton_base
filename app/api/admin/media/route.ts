@@ -9,7 +9,7 @@ import {
   mediaListQuerySchema,
   mediaUploadSchema,
 } from "@/lib/validations/media";
-import { createFile, getFileBySha256, listFiles } from "@/lib/db/queries/files";
+import { createFile, getFileBySha256, listFiles, type UploadedFile } from "@/lib/db/queries/files";
 import { auditCreate, extractRequestContext } from "@/lib/audit/helpers";
 import { extractMediaMetadata } from "@/lib/media/metadata";
 import { classifyProvenance } from "@/lib/media/forensics";
@@ -24,14 +24,11 @@ function isUniqueViolation(error: unknown): boolean {
   return err?.code === "23505" || err?.cause?.code === "23505";
 }
 
-function duplicateResponse(existing: {
-  id: string;
-  blobUrl: string | null;
-  originalName: string;
-  createdAt: Date;
-}) {
+/** 409 con la fila existente (contrato: solo id/blobUrl/originalName/createdAt). */
+function duplicateResponse(existing: UploadedFile) {
+  const { id, blobUrl, originalName, createdAt } = existing;
   return NextResponse.json(
-    { error: "DUPLICATE", existingFile: existing },
+    { error: "DUPLICATE", existingFile: { id, blobUrl, originalName, createdAt } },
     { status: 409 }
   );
 }
@@ -116,14 +113,7 @@ export async function POST(request: NextRequest) {
     // El dedup corre ANTES de blobPut: un duplicado nunca gasta storage.
     const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
     const existing = await getFileBySha256(sha256);
-    if (existing) {
-      return duplicateResponse({
-        id: existing.id,
-        blobUrl: existing.blobUrl,
-        originalName: existing.originalName,
-        createdAt: existing.createdAt,
-      });
-    }
+    if (existing) return duplicateResponse(existing);
 
     const exif = await extractMediaMetadata(buffer);
     const provenance = classifyProvenance({ exif });
@@ -191,12 +181,7 @@ export async function POST(request: NextRequest) {
           // Borrado concurrente: degradación prevista en el diseño (DD3).
           return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
         }
-        return duplicateResponse({
-          id: winner.id,
-          blobUrl: winner.blobUrl,
-          originalName: winner.originalName,
-          createdAt: winner.createdAt,
-        });
+        return duplicateResponse(winner);
       }
       console.error("[admin/media] INSERT falló:", error);
       return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

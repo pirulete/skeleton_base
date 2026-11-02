@@ -87,10 +87,13 @@ test.describe("Términos forzados — E2E aceptación navegable", () => {
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible({ timeout: 10_000 });
 
-    // 5. SQL real: exactamente 1 aceptación persistida.
+    // 5. SQL real: exactamente 1 aceptación de ESTE usuario (otros tests pueden
+    //    aceptar la misma versión vigente durante la ventana concurrente).
     const { rows } = await getPool().query(
-      `SELECT count(*)::int AS n FROM user_terms_acceptance WHERE terms_version_id = $1`,
-      [versionId]
+      `SELECT count(*)::int AS n FROM user_terms_acceptance a
+       JOIN users u ON u.id = a.user_id
+       WHERE a.terms_version_id = $1 AND u.email = $2`,
+      [versionId, ADMIN_EMAIL]
     );
     expect(rows[0].n).toBe(1);
   });

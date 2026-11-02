@@ -104,7 +104,8 @@ test.describe("Media Library — E2E /admin/media", () => {
       await page.getByRole("button", { name: "Subir imagen" }).click();
       await fileInput.setInputFiles({ name: originalName, mimeType: "image/png", buffer: bytes });
       await expect(page.getByText("Imagen subida")).toBeVisible({ timeout: 15_000 });
-      await page.getByRole("dialog").getByRole("button", { name: "Cerrar" }).click().catch(() => undefined);
+      // El upload-dialog se cierra solo tras el toast (setOpen(false)) — no cerrar a mano.
+      await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 10_000 });
 
       // AC5: badge de provenance visible en el tile (PNG sin EXIF → UNVERIFIED)
       await expect(page.getByLabel("Provenance: UNVERIFIED").first()).toBeVisible({ timeout: 10_000 });

@@ -18,8 +18,6 @@ export interface MediaMetadata {
   lng: number | null;
   /** DateTimeOriginal como ISO string (exifr lo convierte de hora local EXIF a UTC). */
   takenAt: string | null;
-  hasLocation: boolean;
-  hasDate: boolean;
 }
 
 export async function extractMediaMetadata(buffer: Buffer): Promise<MediaMetadata | null> {
@@ -31,13 +29,7 @@ export async function extractMediaMetadata(buffer: Buffer): Promise<MediaMetadat
     const lng = typeof exif.longitude === "number" ? exif.longitude : null;
     const takenAt = exif.DateTimeOriginal instanceof Date ? exif.DateTimeOriginal.toISOString() : null;
 
-    return {
-      lat,
-      lng,
-      takenAt,
-      hasLocation: lat !== null && lng !== null,
-      hasDate: takenAt !== null,
-    };
+    return { lat, lng, takenAt };
   } catch {
     return null;
   }

@@ -19,14 +19,24 @@ for (const envFile of [".env.local", ".env"]) {
 
 export const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
 
+let pool: Pool | null = null;
+
+/**
+ * Pool singleton por worker (patrón tests/api/auth/helpers.ts). Crear un Pool
+ * por llamada acumula conexiones ociosas en PG (max_connections=100) y agota el
+ * pool del server (max=5) → 500s intermitentes en corridas completas.
+ */
 export function getPool(): Pool {
   if (!process.env.DATABASE_URL) {
     throw new Error("DATABASE_URL no está definida. Los happy-path tests requieren SQL real contra NeonDB.");
   }
-  return new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: process.env.DATABASE_URL.includes("neon.tech") ? { rejectUnauthorized: false } : false,
-  });
+  if (!pool) {
+    pool = new Pool({
+      connectionString: process.env.DATABASE_URL,
+      ssl: process.env.DATABASE_URL.includes("neon.tech") ? { rejectUnauthorized: false } : false,
+    });
+  }
+  return pool;
 }
 
 export async function createUser(opts: { role: "USER" | "ADMIN" | "EDITOR" | "SUPER_ADMIN"; email: string; password: string }) {

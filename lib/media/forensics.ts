@@ -14,12 +14,11 @@ import type { MediaMetadata } from "./metadata";
  * endpoint (pre-check/23505), jamás se persiste.
  */
 
-export const MEDIA_PROVENANCE_VALUES = ["TRUSTED", "SUSPICIOUS", "OLD_PHOTO", "UNVERIFIED"] as const;
-export type MediaProvenance = (typeof MEDIA_PROVENANCE_VALUES)[number];
+export type MediaProvenance = "TRUSTED" | "SUSPICIOUS" | "OLD_PHOTO" | "UNVERIFIED";
 
-export const DEFAULT_MEDIA_MAX_AGE_DAYS = 7;
+const DEFAULT_MEDIA_MAX_AGE_DAYS = 7;
 /** Skew de fecha futura admitido: >24h en el futuro = manipulado (SUSPICIOUS). */
-export const FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
+const FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
 
 export interface ClassifyInput {
   /** `null` = sin metadata EXIF utilizable → UNVERIFIED. */
@@ -29,43 +28,29 @@ export interface ClassifyInput {
   maxAgeDays?: number;
 }
 
+/** Coordenada dentro de rango geográfico (NaN queda fuera). */
+const inRange = (v: number, min: number, max: number) =>
+  Number.isFinite(v) && v >= min && v <= max;
+
 export function classifyProvenance(input: ClassifyInput): MediaProvenance {
   const { exif, now = new Date(), maxAgeDays = DEFAULT_MEDIA_MAX_AGE_DAYS } = input;
   if (!exif) return "UNVERIFIED";
 
   const nowMs = now.getTime();
+  const takenMs = exif.takenAt ? Date.parse(exif.takenAt) : NaN;
 
   // 1. SUSPICIOUS: fecha futura con skew >24h O coordenadas fuera de rango.
-  if (exif.takenAt) {
-    const takenMs = new Date(exif.takenAt).getTime();
-    if (Number.isFinite(takenMs) && takenMs > nowMs + FUTURE_SKEW_MS) return "SUSPICIOUS";
-  }
-  if (
-    exif.lat !== null &&
-    (exif.lat < -90 || exif.lat > 90 || !Number.isFinite(exif.lat))
-  ) {
-    return "SUSPICIOUS";
-  }
-  if (
-    exif.lng !== null &&
-    (exif.lng < -180 || exif.lng > 180 || !Number.isFinite(exif.lng))
-  ) {
-    return "SUSPICIOUS";
-  }
+  if (Number.isFinite(takenMs) && takenMs > nowMs + FUTURE_SKEW_MS) return "SUSPICIOUS";
+  if (exif.lat !== null && !inRange(exif.lat, -90, 90)) return "SUSPICIOUS";
+  if (exif.lng !== null && !inRange(exif.lng, -180, 180)) return "SUSPICIOUS";
 
   // 2. OLD_PHOTO: fecha válida más vieja que maxAgeDays.
-  if (exif.takenAt) {
-    const takenMs = new Date(exif.takenAt).getTime();
-    if (
-      Number.isFinite(takenMs) &&
-      nowMs - takenMs > maxAgeDays * 86_400_000
-    ) {
-      return "OLD_PHOTO";
-    }
+  if (Number.isFinite(takenMs) && nowMs - takenMs > maxAgeDays * 86_400_000) {
+    return "OLD_PHOTO";
   }
 
   // 3. TRUSTED: hay fecha y/o GPS dentro de umbrales.
-  if (exif.hasDate || exif.hasLocation) return "TRUSTED";
+  if (exif.takenAt || (exif.lat !== null && exif.lng !== null)) return "TRUSTED";
 
   // 4. UNVERIFIED: sin fecha ni GPS utilizable.
   return "UNVERIFIED";

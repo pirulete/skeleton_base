@@ -12,7 +12,6 @@ import {
 const ADMIN_EMAIL = `admin-pages-${Date.now()}@test.local`;
 const ADMIN_PASSWORD = "TestPass123!";
 const PREFIX = `pages-happy-${Date.now()}-`;
-const HOME_SLUG = `${PREFIX}home`;
 
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 
@@ -117,20 +116,51 @@ test.describe("Admin marketing pages — happy-path", () => {
   });
 
   test("home guard: no eliminar la única página publicada home", async () => {
-    const create = await ctx.post("/api/admin/marketing/pages", {
-      data: { slug: HOME_SLUG, title: "Home", status: "published" },
-    });
-    expect(create.status()).toBe(201);
-    const { page } = await create.json();
+    // Contrato real (app/api/admin/marketing/pages/[id]/route.ts): el guard solo
+    // dispara con slug exacto 'home' publicado Y countPublishedPages() <= 1.
+    // 'home' es slug reservado (RESERVED_SLUGS) → fixture vía SQL. Para no
+    // tocar el estado de los tests paralelos (que también publican páginas),
+    // se espera una ventana SIN otras páginas publicadas antes de crear la home.
+    const pool = getPool();
+    const countOthers = () =>
+      pool.query(
+        `SELECT id FROM marketing_pages WHERE status = 'published' AND slug <> 'home'`
+      );
 
-    const del = await ctx.delete(`/api/admin/marketing/pages/${page.id}`);
-    expect(del.status()).toBe(400);
+    let others = await countOthers();
+    const deadline = Date.now() + 20_000;
+    while (others.rows.length > 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 100));
+      others = await countOthers();
+    }
+    expect(others.rows.length, "sin ventana sin otras páginas publicadas (20s)").toBe(0);
 
-    // Renombrar home → 400 si es la única publicada
-    const patch = await ctx.patch(`/api/admin/marketing/pages/${page.id}`, {
-      data: { slug: `${PREFIX}other` },
-    });
-    expect(patch.status()).toBe(400);
+    // Hermetismo: borra restos de corridas previas con el slug exacto 'home'
+    await pool.query(`DELETE FROM marketing_pages WHERE slug = 'home'`);
+    const { rows: homeRows } = await pool.query(
+      `INSERT INTO marketing_pages (slug, title, status) VALUES ('home', 'Home', 'published') RETURNING id`
+    );
+    const homeId = homeRows[0].id as string;
+
+    try {
+      const del = await ctx.delete(`/api/admin/marketing/pages/${homeId}`);
+      expect(del.status()).toBe(400);
+
+      // Renombrar home → 400 si es la única publicada
+      const patch = await ctx.patch(`/api/admin/marketing/pages/${homeId}`, {
+        data: { slug: `${PREFIX}other` },
+      });
+      expect(patch.status()).toBe(400);
+    } finally {
+      // Limpieza hermética del fixture (SQL, cascada) + invalidación de los tags
+      // que el SQL tocó sin revalidateTag (pages:home + pages:all del sitemap)
+      await pool.query(`DELETE FROM marketing_pages WHERE slug = 'home'`).catch(() => undefined);
+      for (const tag of ["pages:home", "pages:all"]) {
+        await ctx
+          .post("/api/admin/marketing/revalidate", { data: { tags: [tag] } })
+          .catch(() => undefined);
+      }
+    }
   });
 
   test("404 al operar sobre página inexistente", async () => {

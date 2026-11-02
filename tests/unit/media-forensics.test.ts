@@ -6,12 +6,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { extractMediaMetadata } from "@/lib/media/metadata";
-import {
-  classifyProvenance,
-  DEFAULT_MEDIA_MAX_AGE_DAYS,
-} from "@/lib/media/forensics";
-import type { MediaMetadata } from "@/lib/media/metadata";
+import { extractMediaMetadata, type MediaMetadata } from "@/lib/media/metadata";
+import { classifyProvenance } from "@/lib/media/forensics";
 
 const FIXTURE_GPS = path.join(__dirname, "../fixtures/photo-with-gps.jpg");
 const FIXTURE_NO_EXIF = path.join(__dirname, "../fixtures/photo-no-exif.jpg");
@@ -22,8 +18,6 @@ describe("extractMediaMetadata (AC1)", () => {
     expect(meta).not.toBeNull();
     expect(meta?.lat).toBeCloseTo(-33.4523, 4);
     expect(meta?.lng).toBeCloseTo(-70.6512, 4);
-    expect(meta?.hasLocation).toBe(true);
-    expect(meta?.hasDate).toBe(true);
     expect(meta?.takenAt).toBe("2026-08-09T16:00:00.000Z");
   });
 
@@ -47,15 +41,13 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
     lat: null,
     lng: null,
     takenAt: null,
-    hasLocation: false,
-    hasDate: false,
     ...over,
   });
 
   it("TRUSTED: fecha reciente dentro del umbral", () => {
     expect(
       classifyProvenance({
-        exif: meta({ takenAt: "2026-10-31T12:00:00.000Z", hasDate: true }),
+        exif: meta({ takenAt: "2026-10-31T12:00:00.000Z" }),
         now: NOW,
       })
     ).toBe("TRUSTED");
@@ -64,7 +56,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("TRUSTED: solo GPS dentro de umbrales (sin fecha)", () => {
     expect(
       classifyProvenance({
-        exif: meta({ lat: -33.45, lng: -70.65, hasLocation: true }),
+        exif: meta({ lat: -33.45, lng: -70.65 }),
         now: NOW,
       })
     ).toBe("TRUSTED");
@@ -73,7 +65,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("OLD_PHOTO: fecha más vieja que maxAgeDays default (7d)", () => {
     expect(
       classifyProvenance({
-        exif: meta({ takenAt: "2026-10-20T12:00:00.000Z", hasDate: true }),
+        exif: meta({ takenAt: "2026-10-20T12:00:00.000Z" }),
         now: NOW,
       })
     ).toBe("OLD_PHOTO");
@@ -82,7 +74,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("OLD_PHOTO respeta maxAgeDays custom", () => {
     expect(
       classifyProvenance({
-        exif: meta({ takenAt: "2026-10-20T12:00:00.000Z", hasDate: true }),
+        exif: meta({ takenAt: "2026-10-20T12:00:00.000Z" }),
         now: NOW,
         maxAgeDays: 30,
       })
@@ -92,7 +84,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("SUSPICIOUS: fecha futura con skew >24h", () => {
     expect(
       classifyProvenance({
-        exif: meta({ takenAt: "2026-11-03T12:00:00.000Z", hasDate: true }),
+        exif: meta({ takenAt: "2026-11-03T12:00:00.000Z" }),
         now: NOW,
       })
     ).toBe("SUSPICIOUS");
@@ -101,7 +93,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("TRUSTED: fecha futura pero dentro del skew de 24h no es SUSPICIOUS", () => {
     expect(
       classifyProvenance({
-        exif: meta({ takenAt: "2026-11-02T00:00:00.000Z", hasDate: true }),
+        exif: meta({ takenAt: "2026-11-02T00:00:00.000Z" }),
         now: NOW,
       })
     ).toBe("TRUSTED");
@@ -110,7 +102,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("SUSPICIOUS: lat fuera de rango", () => {
     expect(
       classifyProvenance({
-        exif: meta({ lat: 120, lng: -70, hasLocation: true }),
+        exif: meta({ lat: 120, lng: -70 }),
         now: NOW,
       })
     ).toBe("SUSPICIOUS");
@@ -119,7 +111,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
   it("SUSPICIOUS: lng fuera de rango", () => {
     expect(
       classifyProvenance({
-        exif: meta({ lat: -33, lng: 200, hasLocation: true }),
+        exif: meta({ lat: -33, lng: 200 }),
         now: NOW,
       })
     ).toBe("SUSPICIOUS");
@@ -129,13 +121,7 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
     // fecha futura + coords fuera de rango → SUSPICIOUS, nunca OLD_PHOTO/TRUSTED
     expect(
       classifyProvenance({
-        exif: meta({
-          lat: 999,
-          lng: 999,
-          hasLocation: true,
-          takenAt: "2027-01-01T00:00:00.000Z",
-          hasDate: true,
-        }),
+        exif: meta({ lat: 999, lng: 999, takenAt: "2027-01-01T00:00:00.000Z" }),
         now: NOW,
       })
     ).toBe("SUSPICIOUS");
@@ -147,9 +133,5 @@ describe("classifyProvenance (AC3 — lógica pura)", () => {
 
   it("UNVERIFIED: exif presente pero sin fecha ni GPS", () => {
     expect(classifyProvenance({ exif: meta({}), now: NOW })).toBe("UNVERIFIED");
-  });
-
-  it("default maxAgeDays = 7 (constante exportada)", () => {
-    expect(DEFAULT_MEDIA_MAX_AGE_DAYS).toBe(7);
   });
 });

@@ -1,11 +1,16 @@
 /**
  * API test — Contact form rate limiting.
  * Verifica que POST /api/public/contact respeta rate limit por IP.
- * Requiere servidor corriendo en http://localhost:3000.
+ * Requiere servidor corriendo en PLAYWRIGHT_BASE_URL.
  */
 import { test, expect, request as pwRequest } from "@playwright/test";
+import { uniqueIp } from "../auth/helpers";
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:3000";
+
+/** Tope de seguridad del loop: el límite real (PUBLIC_RATE_LIMIT_MAX = 100/60s
+ * en lib/rate-limit.ts) debe alcanzarse antes que este tope. */
+const MAX_ATTEMPTS = 150;
 
 let serverProbe: Promise<boolean> | null = null;
 
@@ -27,21 +32,27 @@ test.describe("POST /api/public/contact — Rate limit", () => {
   test("returns 429 after exceeding rate limit", async () => {
     const ctx = await pwRequest.newContext({ baseURL: BASE_URL });
     try {
-      // Send enough requests to trigger rate limit
-      // The default limit is 10 per 60s for public endpoints
+      // El spec anterior hardcodeaba 15 requests, pero el límite real es
+      // PUBLIC_RATE_LIMIT_MAX = 100 por 60s → nunca se alcanzaba el 429.
+      // Ahora: loop hasta el 429 real con tope de seguridad.
+      // - uniqueIp() aísla el bucket por IP (patrón signin specs): no se envenena
+      //   el bucket compartido 'unknown' que usan el resto de tests.
+      // - Payload inválido a propósito: el limiter corre ANTES del parseo, así el
+      //   test no INSERTA filas en contact_messages (cero contaminación de DB).
+      const ip = uniqueIp();
       let hitLimit = false;
-      for (let i = 0; i < 15; i++) {
+      for (let i = 0; i < MAX_ATTEMPTS; i++) {
         const res = await ctx.post("/api/public/contact", {
-          data: { name: "Test", email: "test@example.com", message: "Hello" },
+          data: {},
+          headers: { "X-Forwarded-For": ip },
         });
         if (res.status() === 429) {
-          hitLimit = true;
           const body = await res.json();
           expect(body).toHaveProperty("error");
+          hitLimit = true;
           break;
         }
       }
-      // At least one should have been rate-limited
       expect(hitLimit).toBe(true);
     } finally {
       await ctx.dispose();
