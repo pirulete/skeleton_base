@@ -9,6 +9,7 @@ jest.mock("@/lib/db/queries/files", () => ({
   createFile: jest.fn(),
   listFiles: jest.fn(),
   getFileById: jest.fn(),
+  getFileBySha256: jest.fn(),
   deleteFile: jest.fn(),
 }));
 jest.mock("@/lib/blob/client", () => ({
@@ -28,6 +29,7 @@ import {
   createFile,
   deleteFile,
   getFileById,
+  getFileBySha256,
   listFiles,
 } from "@/lib/db/queries/files";
 import { blobDelete, blobPut, isBlobConfigured } from "@/lib/blob/client";
@@ -41,6 +43,7 @@ const authMock = auth as unknown as jest.Mock;
 const createFileMock = createFile as unknown as jest.Mock;
 const listFilesMock = listFiles as unknown as jest.Mock;
 const getFileByIdMock = getFileById as unknown as jest.Mock;
+const getFileBySha256Mock = getFileBySha256 as unknown as jest.Mock;
 const deleteFileMock = deleteFile as unknown as jest.Mock;
 const isBlobConfiguredMock = isBlobConfigured as unknown as jest.Mock;
 const blobPutMock = blobPut as unknown as jest.Mock;
@@ -94,6 +97,7 @@ beforeEach(() => {
   blobDeleteMock.mockResolvedValue(undefined);
   listFilesMock.mockResolvedValue({ files: [], total: 0 });
   createFileMock.mockResolvedValue(CREATED_FILE as any);
+  getFileBySha256Mock.mockResolvedValue(undefined); // sin duplicado por defecto
 });
 
 describe("GET /api/admin/media", () => {
@@ -192,6 +196,71 @@ describe("POST /api/admin/media — códigos exactos", () => {
     expect(values).toMatchObject({ filename: BLOB.pathname, mimeType: "image/png" });
     expect(ctx.userId).toBe("admin-user-id");
     expect(blobDeleteMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/admin/media — dedup forense (Fase Q)", () => {
+  const EXISTING = {
+    ...CREATED_FILE,
+    sha256: "a".repeat(64),
+    provenance: "TRUSTED",
+    blobUrl: BLOB.url,
+    createdAt: new Date("2026-10-30T10:00:00.000Z"),
+  };
+
+  it("409 DUPLICATE en pre-check ANTES de blobPut (mismo buffer ya subido)", async () => {
+    getFileBySha256Mock.mockResolvedValue(EXISTING as any);
+    const res = await POST(uploadReq(pngFile()));
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("DUPLICATE");
+    expect(body.existingFile).toEqual({
+      id: EXISTING.id,
+      blobUrl: BLOB.url,
+      originalName: "foto.png",
+      createdAt: EXISTING.createdAt.toISOString(),
+    });
+    expect(blobPutMock).not.toHaveBeenCalled(); // nunca gasta storage en duplicado
+    expect(createFileMock).not.toHaveBeenCalled();
+    expect(auditCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("23505 en el INSERT (race) → blobDelete + re-fetch + 409 DUPLICATE", async () => {
+    const raceErr: any = new Error("duplicate key");
+    raceErr.code = "23505";
+    createFileMock.mockRejectedValue(raceErr);
+    // pre-check MISS → race en INSERT → re-fetch HIT
+    getFileBySha256Mock.mockResolvedValueOnce(undefined);
+    getFileBySha256Mock.mockResolvedValue(EXISTING as any);
+
+    const res = await POST(uploadReq(pngFile()));
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.error).toBe("DUPLICATE");
+    expect(body.existingFile.id).toBe(EXISTING.id);
+    expect(blobPutMock).toHaveBeenCalledTimes(1);
+    expect(blobDeleteMock).toHaveBeenCalledWith([BLOB.url]); // rollback del blob recién subido
+    expect(auditCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("23505 pero re-fetch sin fila (borrado concurrente) → 500 (degradación DD3)", async () => {
+    const raceErr: any = new Error("duplicate key");
+    raceErr.code = "23505";
+    createFileMock.mockRejectedValue(raceErr);
+    getFileBySha256Mock.mockResolvedValue(undefined);
+
+    const res = await POST(uploadReq(pngFile()));
+    expect(res.status).toBe(500);
+    expect(blobDeleteMock).toHaveBeenCalledWith([BLOB.url]);
+  });
+
+  it("auditCreate incluye sha256 y provenance en metadata", async () => {
+    await POST(uploadReq(pngFile()));
+    const [, , values] = auditCreateMock.mock.calls[0];
+    expect(values).toMatchObject({
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
+      provenance: "UNVERIFIED",
+    });
   });
 });
 

@@ -6,6 +6,8 @@
  * Usa getTableConfig (introspección pura de Drizzle, sin conexión a DB).
  * @jest-environment node
  */
+import fs from "node:fs";
+import path from "node:path";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { uploadedFiles } from "@/lib/db/schema";
 
@@ -42,11 +44,6 @@ describe("uploadedFiles forense (schema Fase Q)", () => {
 });
 
 describe("migración 0011_lyrical_firestar (generada, sin apply)", () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const fs = require("node:fs") as typeof import("node:fs");
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const path = require("node:path") as typeof import("node:path");
-
   const sqlPath = path.join(process.cwd(), "drizzle", "0011_lyrical_firestar.sql");
   const sql = fs.readFileSync(sqlPath, "utf8");
 
@@ -65,8 +62,9 @@ describe("migración 0011_lyrical_firestar (generada, sin apply)", () => {
   });
 
   it("journal cronológico: 0011 idx 11 inmediatamente después de 0010", () => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const journal = require("../../../drizzle/meta/_journal.json");
+    const journal = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "drizzle", "meta", "_journal.json"), "utf8")
+    );
     const entries = journal.entries;
     expect(entries[entries.length - 1].idx).toBe(11);
     expect(entries[entries.length - 1].tag).toBe("0011_lyrical_firestar");

@@ -9,10 +9,32 @@ import {
   mediaListQuerySchema,
   mediaUploadSchema,
 } from "@/lib/validations/media";
-import { createFile, listFiles } from "@/lib/db/queries/files";
+import { createFile, getFileBySha256, listFiles } from "@/lib/db/queries/files";
 import { auditCreate, extractRequestContext } from "@/lib/audit/helpers";
+import { extractMediaMetadata } from "@/lib/media/metadata";
+import { classifyProvenance } from "@/lib/media/forensics";
 
 export const runtime = "nodejs";
+
+/** Violación UNIQUE del driver PG (sha256 duplicado en race) → 409. */
+function isUniqueViolation(error: unknown): boolean {
+  // drizzle-orm 0.45 envuelve el error del driver en DrizzleQueryError:
+  // `code` vive en `.cause.code` (no en el error raíz).
+  const err = error as { code?: string; cause?: { code?: string } } | null;
+  return err?.code === "23505" || err?.cause?.code === "23505";
+}
+
+function duplicateResponse(existing: {
+  id: string;
+  blobUrl: string | null;
+  originalName: string;
+  createdAt: Date;
+}) {
+  return NextResponse.json(
+    { error: "DUPLICATE", existingFile: existing },
+    { status: 409 }
+  );
+}
 
 /**
  * GET /api/admin/media — lista paginada (guard `media.manage`).
@@ -88,13 +110,32 @@ export async function POST(request: NextRequest) {
     }
     const { filename, contentType, sizeBytes } = parsed.data;
 
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    // Fase Q (media-forense): hash → dedup PRE-check → exif → classify.
+    // El dedup corre ANTES de blobPut: un duplicado nunca gasta storage.
+    const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
+    const existing = await getFileBySha256(sha256);
+    if (existing) {
+      return duplicateResponse({
+        id: existing.id,
+        blobUrl: existing.blobUrl,
+        originalName: existing.originalName,
+        createdAt: existing.createdAt,
+      });
+    }
+
+    const exif = await extractMediaMetadata(buffer);
+    const provenance = classifyProvenance({ exif });
+    const exifLat = exif?.lat ?? null;
+    const exifLng = exif?.lng ?? null;
+    const exifTakenAt = exif?.takenAt ? new Date(exif.takenAt) : null;
+
     // Pathname 100% server-side: uuid + slug sanitizado (nunca el nombre crudo).
     const now = new Date();
     const yyyy = now.getUTCFullYear();
     const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
     const pathname = `media/${yyyy}/${mm}/${crypto.randomUUID()}-${slugify(filename)}`;
-
-    const buffer = Buffer.from(await file.arrayBuffer());
 
     let blob;
     try {
@@ -114,6 +155,11 @@ export async function POST(request: NextRequest) {
         storagePath: blob.pathname,
         blobUrl: blob.url,
         uploadedBy: session!.user.id,
+        sha256,
+        exifLat,
+        exifLng,
+        exifTakenAt,
+        provenance,
       });
 
       await auditCreate(
@@ -123,6 +169,8 @@ export async function POST(request: NextRequest) {
           filename: created.filename,
           mimeType: created.mimeType,
           sizeBytes: created.sizeBytes,
+          sha256,
+          provenance,
         },
         { userId: session!.user.id, ...extractRequestContext(request) }
       );
@@ -134,6 +182,21 @@ export async function POST(request: NextRequest) {
         await blobDelete([blob.url]);
       } catch {
         /* best-effort */
+      }
+      // Race dedup (índice parcial único): otro upload insertó el mismo sha256
+      // entre el pre-check y este INSERT → 409 con la fila ganadora.
+      if (isUniqueViolation(error)) {
+        const winner = await getFileBySha256(sha256);
+        if (!winner) {
+          // Borrado concurrente: degradación prevista en el diseño (DD3).
+          return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
+        }
+        return duplicateResponse({
+          id: winner.id,
+          blobUrl: winner.blobUrl,
+          originalName: winner.originalName,
+          createdAt: winner.createdAt,
+        });
       }
       console.error("[admin/media] INSERT falló:", error);
       return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
