@@ -1,5 +1,49 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase Q — Media forense: dedup SHA-256 + clasificación EXIF de uploads — 2026-11-01
+
+> status: released
+> release: v0.2
+> date: 2026-11-01
+> change_id: 2026-11-01-media-forense
+> module: admin
+> tags: [media, forensics, db, api]
+
+### Problema
+
+La media library aceptaba subidas sin verificar duplicados ni provenance: un admin podía subir el mismo archivo N veces (blob storage y filas duplicadas) y no había forma de saber si una imagen era reciente, antigua o manipulada (fecha futura / GPS imposible). Se necesitaba dedup por contenido binario y clasificación forense advisory **sin bloquear uploads legítimos**.
+
+### Solución Implementada
+
+- **Dedup pre-check + índice único (@db-engineer)**: `POST /api/admin/media` calcula SHA-256 del buffer en memoria → `getFileBySha256` → si existe responde **409 `{error:"DUPLICATE", existingFile:{id,blobUrl,originalName,createdAt}}` ANTES de `blobPut`** (un duplicado nunca gasta storage). La race de dos uploads simultáneos la cierra el índice parcial único `uploaded_files_sha256_unique` (WHERE sha256 IS NOT NULL) → catch 23505 → rollback blob + re-fetch + 409 (mismo patrón `isUniqueViolation` de galleries; re-fetch sin fila ⇒ 500 degradado, DD3).
+- **5 columnas forenses (@db-engineer, migración 0011 `lyrical_firestar`, SIN apply)**: `sha256 varchar(64)` NULL, `exif_lat`/`exif_lng` doublePrecision, `exif_taken_at` timestamp, `provenance varchar(20) NOT NULL DEFAULT 'UNVERIFIED'` (varchar, no pgEnum — sin ALTER TYPE en deploy; O3 verificado: el SQL sale `DEFAULT 'UNVERIFIED' NOT NULL` → backfill 0 downtime). Sin jsonb (el dedup necesita índice sobre el hash); sin backfill de sha256 en filas viejas (quedan NULL + UNVERIFIED).
+- **Lib forense (@app-engineer)**: `lib/media/metadata.ts` — `extractMediaMetadata(buffer)` con `exifr.parse(buffer,{gps:true})` **sin `pick`** (restringir tags descarta lat/lng del GPS IFD), sin sharp, try/catch → `null`, **nunca lanza ni bloquea el upload**. `lib/media/forensics.ts` — `classifyProvenance({exif,now?,maxAgeDays?})` pura con precedencia estricta **SUSPICIOUS** (fecha futura >24h o coords ∉ rango) > **OLD_PHOTO** (>7d, `maxAgeDays` custom) > **TRUSTED** (fecha y/o GPS en umbrales) > **UNVERIFIED** (sin EXIF o sin fecha ni GPS). `DUPLICATE` jamás se persiste (es estado de respuesta del endpoint). Sin haversine/shouldRejectPhoto (acoplados a baches — out of scope).
+- **Cableado POST**: orden anti-huérfanos parse → buffer → hash → dedup 409 → exif → classify → pathname → blobPut → createFile(+5) → audit(+`sha256`,`provenance`) → 201; GET/DELETE y guards (`media.manage`) intactos; `lib/validations/media.ts` sin cambios (valida input, no respuesta). **O2 (audit-dentro-del-try) es un bug latente preexistente — NO tocado.**
+- **UI (@app-engineer)**: `media-grid.tsx` badge de provenance por tile (`absolute left-2 bottom-2` — `right-2 top-2` reservado a botones hover): TRUSTED verde / OLD_PHOTO ámbar / SUSPICIOUS rojo / UNVERIFIED neutro, con `aria-label`. `upload-dialog.tsx`: rama `res.status === 409` antes del throw genérico → Sonner "Archivo duplicado — ya existe en la biblioteca" + URL existente, sin fila nueva ni reload.
+- **API docs**: POST media documentado con respuesta 409 (`DuplicateFileResponse`) y `UploadedFile` +5 campos en `lib/api-docs/`.
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/media/metadata.ts`, `lib/media/forensics.ts`, `drizzle/0011_lyrical_firestar.sql`, `drizzle/meta/0011_snapshot.json`, `tests/fixtures/photo-with-gps.jpg`, `tests/fixtures/photo-no-exif.jpg`, `tests/unit/media-forensics.test.ts`, `tests/unit/db/uploaded-files-forensics-schema.test.ts`, `tests/api/admin/media/media-dedup.spec.ts`, `production_artifacts/2026-11-01-media-forense/db-plan.md`, `production_artifacts/2026-11-01-media-forense/migration-notes.md`
+- **Editados**: `lib/db/schema.ts` (+5 col + índice parcial), `lib/db/queries/files.ts` (`getFileBySha256` + `createFile` ext.), `drizzle/meta/_journal.json` (idx 11), `app/api/admin/media/route.ts` (dedup/exif/classify/23505), `components/admin/media/media-grid.tsx`, `components/admin/media/upload-dialog.tsx`, `lib/api-docs/paths/admin-media.ts`, `lib/api-docs/schemas/media.ts`, `package.json`/`pnpm-lock.yaml` (+exifr), `tests/unit/media-endpoints.test.ts`, `tests/unit/tenant-schema.test.ts`, `tests/unit/db/files-queries.test.ts`, `tests/api/admin/media/media-happy.spec.ts`, `tests/e2e/admin-media.spec.ts`
+- **Sin cambios (verificado)**: `lib/validations/media.ts`, `lib/blob/client.ts`, `auth.ts` y `lib/auth/**`, guards, GET/DELETE del endpoint, `.env.example`
+
+### Tests
+
+- Unit: `tests/unit/media-forensics.test.ts` (14: extracción con fixtures EXIF copiadas de baches + corrupto/vacío → null, clasificación con `now` inyectado, precedencia, `maxAgeDays` custom), `tests/unit/db/uploaded-files-forensics-schema.test.ts` (6: tipos exactos, defaults O3, índice parcial, DDL 0011 + journal idx 11), `tests/unit/db/files-queries.test.ts` (+4: `getFileBySha256` hit/miss + `createFile` forense/retrocompat), `tests/unit/media-endpoints.test.ts` (+4: pre-check 409 sin blobPut, carrera 23505 → blobDelete + 409, re-fetch vacío → 500, audit con sha256/provenance).
+- API: `tests/api/admin/media/media-dedup.spec.ts` (nuevo — 201/409 + aserción SQL 1 fila con ese sha256; skip ambiental sin DATABASE_URL/servidor/BLOB token/migración 0011) + `media-happy.spec.ts` extendido (201 con `sha256` 64 hex y `provenance:"UNVERIFIED"` en PNG sin EXIF, hash verificado en DB).
+- E2E: `tests/e2e/admin-media.spec.ts` extendido (badge visible tras upload + re-subida duplicada → Sonner "Archivo duplicado" sin incremento del contador de archivos).
+- **O1 verificado al correr**: exifr trae build UMD como `main` (dual UMD+ESM, no ESM puro) → funciona en ts-jest sin tocar `jest.config.js`.
+
+### Dependencias
+
+- **+`exifr ^7.1.3`** (única dep nueva, D3 — pure JS ~50 kB; `sharp` rechazada). Lockfile commiteado.
+
+### Pendientes
+
+- **0011 sin apply en Neon** (convención: apply en deploy): `pnpm run db:migrate` + `pnpm run db:verify` + verificar las 5 columnas y el índice (checklist en `production_artifacts/2026-11-01-media-forense/migration-notes.md`). Orden de apply: 0010 → 0011 (ambas pendientes). Sin PG local en esta sesión → dedup 409 real con SQL pendiente de verificación en deploy.
+- **Out-of-scope documentado**: backfill retroactivo de sha256 en filas viejas (follow-up si se quiere dedup retroactivo); forense en `galleries/.../images` (upload por URL — DD2, contrato futuro `sha256=NULL` + `provenance_source='external'`).
+
 ## ✨ Fase P — Multi-tenancy por schema Postgres (mecanismo dormante) — 2026-11-01
 
 > status: released
