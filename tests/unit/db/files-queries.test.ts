@@ -35,7 +35,7 @@ jest.mock("@/lib/db", () => {
 });
 
 import { db } from "@/lib/db";
-import { createFile, listFiles, getFileById, deleteFile } from "@/lib/db/queries/files";
+import { createFile, listFiles, getFileById, getFileBySha256, deleteFile } from "@/lib/db/queries/files";
 
 type Chain = Record<string, jest.Mock>;
 
@@ -118,6 +118,58 @@ describe("createFile", () => {
     expect(values[0].storagePath).toBeNull();
     expect(values[0].blobUrl).toBeNull();
   });
+
+  it("Fase Q: persiste los campos forenses cuando vienen poblados", async () => {
+    insertChain.returning.mockResolvedValue([{ ...baseFile }]);
+    const values: any[] = [];
+    (insertChain.values as jest.Mock).mockImplementation((v: any) => {
+      values.push(v);
+      return insertChain;
+    });
+    const takenAt = new Date("2026-10-28T15:04:05.000Z");
+
+    await createFile({
+      filename: "f.jpg",
+      originalName: "f.jpg",
+      mimeType: "image/jpeg",
+      sizeBytes: 10,
+      sha256: "a".repeat(64),
+      exifLat: -33.4489,
+      exifLng: -70.6693,
+      exifTakenAt: takenAt,
+      provenance: "TRUSTED",
+    });
+
+    expect(values[0]).toMatchObject({
+      sha256: "a".repeat(64),
+      exifLat: -33.4489,
+      exifLng: -70.6693,
+      exifTakenAt: takenAt,
+      provenance: "TRUSTED",
+    });
+  });
+
+  it("Fase Q: retrocompat — defaults null/'UNVERIFIED' sin campos forenses", async () => {
+    insertChain.returning.mockResolvedValue([{ ...baseFile }]);
+    const values: any[] = [];
+    (insertChain.values as jest.Mock).mockImplementation((v: any) => {
+      values.push(v);
+      return insertChain;
+    });
+
+    await createFile({
+      filename: "f.png",
+      originalName: "f.png",
+      mimeType: "image/png",
+      sizeBytes: 1,
+    });
+
+    expect(values[0].sha256).toBeNull();
+    expect(values[0].exifLat).toBeNull();
+    expect(values[0].exifLng).toBeNull();
+    expect(values[0].exifTakenAt).toBeNull();
+    expect(values[0].provenance).toBe("UNVERIFIED");
+  });
 });
 
 describe("listFiles", () => {
@@ -178,6 +230,19 @@ describe("getFileById", () => {
   it("retorna undefined si no existe", async () => {
     (db.query.uploadedFiles.findFirst as jest.Mock).mockResolvedValue(undefined);
     expect(await getFileById("nope")).toBeUndefined();
+  });
+});
+
+describe("getFileBySha256 (dedup forense)", () => {
+  it("retorna el archivo con el mismo hash", async () => {
+    (db.query.uploadedFiles.findFirst as jest.Mock).mockResolvedValue(baseFile);
+    expect(await getFileBySha256("a".repeat(64))).toEqual(baseFile);
+    expect(db.query.uploadedFiles.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it("retorna undefined si el hash es nuevo (sin duplicado)", async () => {
+    (db.query.uploadedFiles.findFirst as jest.Mock).mockResolvedValue(undefined);
+    expect(await getFileBySha256("b".repeat(64))).toBeUndefined();
   });
 });
 

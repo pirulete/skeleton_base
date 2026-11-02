@@ -34,6 +34,11 @@ export async function getFileById(id: string): Promise<UploadedFile | undefined>
   return db.query.uploadedFiles.findFirst({ where: eq(uploadedFiles.id, id) });
 }
 
+/** Dedup forense (Fase Q): archivo previo con el mismo sha256 (hash crudo hex). */
+export async function getFileBySha256(sha256: string): Promise<UploadedFile | undefined> {
+  return db.query.uploadedFiles.findFirst({ where: eq(uploadedFiles.sha256, sha256) });
+}
+
 export async function createFile(data: {
   filename: string;
   originalName: string;
@@ -42,6 +47,12 @@ export async function createFile(data: {
   storagePath?: string | null;
   blobUrl?: string | null;
   uploadedBy?: string | null;
+  // Fase Q (media-forense): aditivos y retrocompatibles con el único caller actual.
+  sha256?: string | null;
+  exifLat?: number | null;
+  exifLng?: number | null;
+  exifTakenAt?: Date | null;
+  provenance?: string;
 }): Promise<UploadedFile> {
   const [row] = await db
     .insert(uploadedFiles)
@@ -50,6 +61,11 @@ export async function createFile(data: {
       storagePath: data.storagePath ?? null,
       blobUrl: data.blobUrl ?? null,
       uploadedBy: data.uploadedBy ?? null,
+      sha256: data.sha256 ?? null,
+      exifLat: data.exifLat ?? null,
+      exifLng: data.exifLng ?? null,
+      exifTakenAt: data.exifTakenAt ?? null,
+      provenance: data.provenance ?? "UNVERIFIED",
     })
     .returning();
   return row;

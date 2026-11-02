@@ -1,5 +1,5 @@
-import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, boolean, pgEnum, index, uniqueIndex } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { pgTable, text, timestamp, uuid, varchar, json, jsonb, integer, numeric, boolean, pgEnum, index, uniqueIndex, doublePrecision } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
 
 // Nota: 'SUPER_ADMIN' y 'EDITOR' se agregaron al FINAL para que drizzle-kit
 // emita solo ALTER TYPE ... ADD VALUE (orden del enum estable) sin retype.
@@ -438,9 +438,23 @@ export const uploadedFiles = pgTable("uploaded_files", {
   uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  // Fase Q (media-forense): 5 columnas escalares — sin jsonb porque el dedup
+  // necesita índice único sobre el hash (convención baches).
+  sha256: varchar("sha256", { length: 64 }),                      // hex crudo; NULL = fila pre-existente/sin hash
+  exifLat: doublePrecision("exif_lat"),                           // advisory, nunca bloquea el upload
+  exifLng: doublePrecision("exif_lng"),
+  exifTakenAt: timestamp("exif_taken_at"),                        // DateTimeOriginal → UTC (exifr)
+  provenance: varchar("provenance", { length: 20 })
+    .notNull()
+    .default("UNVERIFIED"),                                       // SUSPICIOUS|OLD_PHOTO|TRUSTED|UNVERIFIED
 }, (table) => [
   index("uploaded_files_uploaded_by_idx").on(table.uploadedBy),
   index("uploaded_files_created_at_idx").on(table.createdAt),      // orden del listado
+  // Índice parcial único: filas viejas (NULL) no rompen el índice;
+  // dos INSERT simultáneos idénticos → el segundo lanza 23505.
+  uniqueIndex("uploaded_files_sha256_unique")
+    .on(table.sha256)
+    .where(sql`${table.sha256} is not null`),
 ]);
 
 export type UploadedFile = typeof uploadedFiles.$inferSelect;
