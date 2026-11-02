@@ -12,6 +12,7 @@
  *   media.manage         → SUPER_ADMIN | ADMIN            (declarada; sin consumo todavía)
  *   contacts.view        → SUPER_ADMIN | ADMIN            (declarada; sin consumo todavía)
  *   galleries.manage     → SUPER_ADMIN | ADMIN            (Fase H: CRUD /admin/galleries)
+ *   rubrics.manage       → SUPER_ADMIN | ADMIN            (Fase R: rúbricas/evaluaciones, EDITOR excluido)
  *   users.manage         → SUPER_ADMIN                    (Fase C: CRUD /admin/users)
  *   audit.view           → SUPER_ADMIN                    (Fase C: lectura de audit_logs)
  */
@@ -31,6 +32,7 @@ export type Capability =
   | 'media.manage'
   | 'contacts.view'
   | 'galleries.manage'
+  | 'rubrics.manage'
   | 'users.manage'
   | 'audit.view'
 
@@ -42,6 +44,7 @@ export const ROLE_CAPABILITIES: Record<Capability, readonly UserRole[]> = {
   'media.manage': ['SUPER_ADMIN', 'ADMIN'],
   'contacts.view': ['SUPER_ADMIN', 'ADMIN'],
   'galleries.manage': ['SUPER_ADMIN', 'ADMIN'],
+  'rubrics.manage': ['SUPER_ADMIN', 'ADMIN'],
   'users.manage': ['SUPER_ADMIN'],
   'audit.view': ['SUPER_ADMIN'],
 }

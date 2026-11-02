@@ -107,6 +107,19 @@ export const settingsSchema = z.object({
     .optional(),
   gtm_id: z.string().trim().max(100).optional(),
   maintenance_mode: z.boolean().optional(),
+  // Branding del export PDF (Fase R2 — ND-2): "" = sin configurar (el form
+  // admin envía strings vacíos). El resolver nunca lanza (default #3b82f6 / null).
+  brand_color: z
+    .union([
+      z.literal(""),
+      z
+        .string()
+        .trim()
+        .max(7)
+        .regex(/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Color inválido (hex #rgb o #rrggbb)"),
+    ])
+    .optional(),
+  brand_logo_url: imageUrl.optional(), // "" = sin logo (imageUrl ya acepta vacío)
 });
 
 export const settingsKeySchema = z

@@ -422,3 +422,15 @@ export {
   auditNotificationDeleted,
   auditBroadcastDeleted,
 } from './events-notifications'
+
+// ─── Rubrics / Evaluations (Fase R, ND-7: extraído) ────────────────────────
+// El bloque vive en `events-rubrics.ts` (seam de dominio). Re-exports
+// explícitos (sin import de tipo que rompa el ciclo) — patrón Fase O D12.
+export {
+  auditRubricCreated,
+  auditRubricUpdated,
+  auditRubricArchived,
+  auditEvaluationCreated,
+  auditEvaluationUpdated,
+  auditEvaluationPublished,
+} from './events-rubrics'

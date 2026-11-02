@@ -17,6 +17,9 @@ export function useAdminFetch<T>(url: string) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
+    // Sin URL no hay fetch (p.ej. un panel que aún no conoce el id de su
+    // recurso): se queda en loading hasta que el padre pase la URL real.
+    if (!url) return;
     let cancelled = false;
     (async () => {
       try {

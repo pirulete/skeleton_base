@@ -1,5 +1,60 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase R — Rúbricas y evaluaciones versionadas + export PDF con branding — 2026-11-02
+
+> status: released
+> release: v0.2
+> date: 2026-11-02
+> change_id: 2026-11-02-rubricas-pdf
+> module: admin
+> tags: [rubrics, evaluations, pdf, blueprint, db]
+
+### Problema
+
+No existía un motor para evaluar sujetos con matrices de criterios puntuables: las rúbricas se manejaban fuera del sistema, no había historial versionado por sujeto/rúbrica, ni tendencia de evolución, ni una exportación imprimible del resultado. Se necesitaba el módulo completo (rúbricas → evaluaciones → publicación versionada → export PDF) **sin dominio de nicho** (el origen de referencia era de pádel; aquí todo es genérico) y con la misma barra de calidad del resto del back-office.
+
+### Solución Implementada
+
+- **Esquema + queries (@db-engineer, R1a)**: 6 tablas y 2 enums en la migración `drizzle/0012_fluffy_chameleon.sql` (idx 12 cronológico, **sin apply en Neon**): `rubrics` (archivar = soft, sin DELETE), `rubric_levels` (4 niveles fijos), `rubric_criteria`, `rubric_descriptors` (UNIQUE criterio+nivel), `evaluations` (`version` solo en publicadas + índice único parcial anti-carrera) y `evaluation_scores` (FKs sin cascade → historial protegido). Queries en `lib/db/queries/rubric.ts` y `lib/db/queries/evaluations.ts` con la publicación en **una transacción** (`INCOMPLETE` hard-block, `COALESCE(MAX(version),0)+1`, UPDATE condicionado a `draft` → doble submit = 409 `NOT_DRAFT`, 23505 → 409 `VERSION_CONFLICT`) y **ND-4 `RUBRIC_LOCKED`** al editar la matriz con evaluaciones existentes.
+- **Motor puro (@admin-engineer, R1b)**: `lib/rubric/score.ts` (max/total/validación de publicación), `lib/rubric/radar.ts` (ejes = criterios, ≤8 renderizables, ND-11), `lib/rubric/evolution.ts` (`computeTrend` + `groupByRubric`), `lib/validations/rubric.ts` (9 schemas Zod) y `lib/audit/events-rubrics.ts` (audit post-commit).
+- **API (@admin-engineer + @app-engineer, R1b)**: 14 operaciones documentadas en `lib/api-docs/spec.ts` — rubrics 4, evaluations 8 (incluida la del PDF) y 2 del sujeto (`/api/user/evaluations`), todas con `runtime=nodejs`, `guardAdmin(session,'rubrics.manage')` / `guardUser` + ACTIVE, y entradas en `lib/auth/protected-routes.ts`.
+- **PDF (@app-engineer, R2)**: `lib/rubric/pdf.tsx` (server-only) genera el documento con `renderToBuffer` — barra de color de marca, logo embebido, **fallback a iniciales** cuando no hay logo o el logo es un SVG data-URL (react-pdf no lo rasteriza), radar de criterios omitido por encima de 8 y tabla siempre presente. Endpoint `GET /api/admin/evaluations/[id]/pdf/route.ts` → `application/pdf` + `Content-Disposition` + `Cache-Control: no-store`, **400 si el borrador no está publicado** (AC7) y 404 si no existe.
+- **Branding (D4 + ND-2)**: `brand_color` (default `#3b82f6`) y `brand_logo_url` (default null) como claves **opcionales** en `settingsSchema` (`lib/marketing/schemas/entities.ts` — Zod strippeaba las claves desconocidas, por eso había que tocarla) + sección nueva "Branding de evaluaciones (PDF)" en `components/admin/marketing/settings-form.tsx` + resolvers puros que **nunca lanzan** en `lib/rubric/branding.ts` (patrón `domain-settings.ts`, DB caída = defaults). `.env.example` sin cambios (ND-10).
+- **UI (@admin-engineer, R3)**: `/admin/rubrics` (lista con filtro de estado, creación/edición de la matriz título + criterios × 4 descriptors, activar/archivar, panel de matriz en `?r={id}` con `key`) y `/admin/evaluations` (lista, creación con selectores de sujetos ACTIVE y rúbricas active servidos por el server component — **0 endpoints nuevos**, scorer en `?e={id}` con total en vivo, cobertura del sujeto, guardar/publicar con feedback de versión, warnings `ALREADY_PUBLISHED` e `INCOMPLETE` + `missingCriteria`, panel de serie con tendencia y botón PDF). Estados default/loading/error/empty calcos de `components/admin/{media,galleries}`; nav del back-office +2 entradas condicionales con `hasCapability(role,'rubrics.manage')` (patrón D11).
+- **Dependencia ESM en Jest (@app-engineer, R2)**: `@react-pdf/renderer` es ESM-only (`"type":"module"`), así que `jest.config.js` transforma los `.js` de `node_modules` con `scripts/jest-node-transform.js` (SWC que ya trae Next — cero deps nuevas) y resuelve los subpaths solo-`import` de `@react-pdf/*` con `scripts/jest-resolver.js` (reintento con la condición `import` **solo** para ese prefijo). El código del proyecto sigue pasando por ts-jest.
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/rubric/pdf.tsx`, `lib/rubric/branding.ts`, `app/api/admin/evaluations/[id]/pdf/route.ts`, `app/admin/rubrics/page.tsx`, `app/admin/evaluations/page.tsx`, `components/admin/rubrics/rubric-form-dialog.tsx`, `components/admin/rubrics/rubric-list.tsx`, `components/admin/rubrics/rubric-matrix-editor.tsx`, `components/admin/evaluations/evaluations-table.tsx`, `components/admin/evaluations/evaluation-scorer.tsx`, `components/admin/evaluations/series-panel.tsx`, `scripts/jest-node-transform.js`, `scripts/jest-resolver.js`, `tests/unit/rubric/pdf-smoke.test.ts`, `tests/unit/rubric/branding.test.ts`, `tests/api/admin/evaluations/pdf-happy.spec.ts`, `tests/e2e/admin-rubrics.spec.ts`
+- **Editados**: `lib/marketing/schemas/entities.ts` (ND-2, 2 keys opcionales), `components/admin/marketing/settings-form.tsx` (sección branding), `lib/api-docs/paths/admin-evaluations.ts` (+op PDF), `lib/api-docs/schemas/marketing.ts` (+2 keys en `SettingsInput`), `lib/api-docs/spec.ts`, `tests/unit/api-docs-rubric-ops.test.ts` (13 → 14 ops), `hooks/use-admin-fetch.ts` (skip sin URL), `app/admin/layout.tsx` (+2 links D11), `jest.config.js`, `package.json`/`pnpm-lock.yaml` (+`@react-pdf/renderer`), `FEATURES.md`, `ARCHITECTURE.md`
+- **Sin cambios (verificado)**: `.env.example`, `lib/db/schema.ts`, `drizzle/` fuera de `0012`, capability `rubrics.manage`, `auth.ts` y guards existentes, endpoints R1b
+
+### Tests
+
+- Unit: `tests/unit/rubric/pdf-smoke.test.ts` (3: `%PDF` real con datos mínimos, fallback de iniciales con logo SVG, radar omitido con >8 criterios — timeout explícito 30 s), `tests/unit/rubric/branding.test.ts` (6: resolvers puros + `getBrandSettings` con caché mockeada y DB caída), `tests/unit/api-docs-rubric-ops.test.ts` (14 ops spec ↔ ruta + 0 deriva de dominio) y los R1 existentes (motor, validaciones, publish-tx con SQL real, list-counts).
+- API: `tests/api/admin/evaluations/pdf-happy.spec.ts` (200 `%PDF` + headers, 400 `NOT_PUBLISHED`, 404/400 id, 403 EDITOR) con skips ambientales (sin `DATABASE_URL`, sin servidor, migración 0012 sin apply).
+- E2E: `tests/e2e/admin-rubrics.spec.ts` — crear rúbrica completa (2 criterios × 4 descriptors) → activar → crear evaluación → puntuar → guardar → publicar v1 → serie con tendencia → **descarga del PDF con body `%PDF`** (AC4).
+- Verificación: `npx tsc --noEmit` 0 · `pnpm run lint` 0 errores · `pnpm run test:unit` verde (suite completa, 0 fallos).
+
+### Dependencias
+
+- **+`@react-pdf/renderer ^4.9.0`** (2ª dep del roadmap, D3 — server-only, sin deps nativas, peer `react ^19` ✓ con React 19.2/Next 16). Lockfile commiteado; el diff de `package.json` es solo esa dependencia.
+
+### Variables de Entorno
+
+- Ninguna nueva (ND-10): el branding vive en `marketing_settings` y el PDF es una dependencia npm. `.env.example` byte-idéntico.
+
+### Diseño UX/UI
+
+- Patrón heredado de `components/admin/{media,galleries,contacts}`: server component dueño de la selección (`?r=` / `?e=`), client components con `useAdminFetch`, Sonner para feedback, estados vacío/cargando/error con reintentos y re-mount por `key` (A12) al cambiar de entidad.
+- Matriz de rúbrica como tabla criterio × 4 niveles (sin drag & drop, sortOrder fijo por la escala); scorer con `Select` por criterio, comentario por criterio y total en vivo; publicación deshabilitada hasta completar todos los criterios (el hard-block `INCOMPLETE` también se informa si llega desde la API).
+- Accesibilidad: `aria-label` en todos los controles de icono, labels asociados por `htmlFor`, tablas con `sr-only` en la columna de acciones y contraste sobre los tokens del design system (sin colores nuevos).
+
+### Pendientes
+
+- **Migración 0012 sin apply en Neon** (convención: apply en deploy): `pnpm run db:migrate` + `pnpm run db:verify` + verificar `rubrics`/`evaluations` en `information_schema.columns` (orden de apply: 0010 → 0011 → 0012). En PG local sí está aplicada.
+- **Fuera de scope documentado**: trigger de notificación al publicar (ND-8), vista del sujeto `/evaluaciones` (D7, recortable — llega como follow-up), notificación push/inbox al publicar y dedup retroactivo de evaluaciones.
+
 ## ✨ Fase Q — Media forense: dedup SHA-256 + clasificación EXIF de uploads — 2026-11-01
 
 > status: released

@@ -568,3 +568,147 @@ export const tenants = pgTable("tenants", {
 
 export type Tenant = typeof tenants.$inferSelect;
 export type NewTenant = typeof tenants.$inferInsert;
+
+// ---------------------------------------------------------------------------
+// Fase R — Módulo rúbricas / evaluaciones (2026-11-02-rubricas-pdf)
+// ---------------------------------------------------------------------------
+
+// Nombres genéricos ya usados en origen (D1). Renombres: studentId→subjectId,
+// teacherId→evaluatorId. Sin category/scope/academyId/courseId/deletedAt/readAt.
+// ND-5: 2 enums (no 3) — los niveles son filas, no enum. pgEnum al FINAL del
+// archivo para que db:generate emita solo ALTER TYPE ... ADD VALUE.
+
+export const rubricStatusEnum = pgEnum('rubric_status', ['draft', 'active', 'archived']);
+export const evaluationStatusEnum = pgEnum('evaluation_status', ['draft', 'published']);
+
+export type RubricStatus = (typeof rubricStatusEnum.enumValues)[number];
+export type EvaluationStatus = (typeof evaluationStatusEnum.enumValues)[number];
+
+// Rúbrica: ownerId = creador (auditoría). Archivar = soft (status), NUNCA
+// hard delete: las evaluaciones la referencian (D6).
+export const rubrics = pgTable("rubrics", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "no action" }),
+  title: varchar("title", { length: 200 }).notNull(),
+  status: rubricStatusEnum("status").notNull().default('draft'),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("rubrics_owner_idx").on(table.ownerId),
+  index("rubrics_status_idx").on(table.status),
+]);
+
+// Niveles fijos 4 creados en la tx de creación: Excelente 4 / Bueno 3 /
+// Aceptable 2 / En desarrollo 1 (escala fija, sin enum).
+export const rubricLevels = pgTable("rubric_levels", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rubricId: uuid("rubric_id").notNull().references(() => rubrics.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  score: integer("score").notNull(),
+  sortOrder: integer("sort_order").notNull(),
+}, (table) => [index("rubric_levels_rubric_idx").on(table.rubricId)]);
+
+export const rubricCriteria = pgTable("rubric_criteria", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rubricId: uuid("rubric_id").notNull().references(() => rubrics.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 200 }).notNull(),
+  sortOrder: integer("sort_order").notNull(),
+}, (table) => [index("rubric_criteria_rubric_idx").on(table.rubricId)]);
+
+// Descriptor por (criterio, nivel): UNIQUE evita duplicados en la matriz.
+export const rubricDescriptors = pgTable("rubric_descriptors", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  criteriaId: uuid("criteria_id").notNull().references(() => rubricCriteria.id, { onDelete: "cascade" }),
+  levelId: uuid("level_id").notNull().references(() => rubricLevels.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+}, (table) => [
+  uniqueIndex("rubric_descriptors_criteria_level_idx").on(table.criteriaId, table.levelId),
+]);
+
+// Evaluación versionada: version SOLO en publicadas (NULL = draft, D6).
+// totalScore/maxScore denormalizados → historial estable ante ediciones.
+export const evaluations = pgTable("evaluations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  subjectId: uuid("subject_id").notNull().references(() => users.id, { onDelete: "no action" }),
+  evaluatorId: uuid("evaluator_id").notNull().references(() => users.id, { onDelete: "no action" }),
+  rubricId: uuid("rubric_id").notNull().references(() => rubrics.id, { onDelete: "no action" }),
+  status: evaluationStatusEnum("status").notNull().default('draft'),
+  version: integer("version"),                       // NULL en draft
+  totalScore: integer("total_score"),
+  maxScore: integer("max_score"),
+  globalComment: text("global_comment"),
+  publishedAt: timestamp("published_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+}, (table) => [
+  index("evaluations_subject_idx").on(table.subjectId),
+  index("evaluations_evaluator_idx").on(table.evaluatorId),
+  index("evaluations_rubric_idx").on(table.rubricId),
+  index("evaluations_subject_rubric_status_idx").on(table.subjectId, table.rubricId, table.status),
+  // Anti-carrera del versionado (mejora sobre el origen): dos publishes
+  // concurrentes con el mismo MAX(version) → 23505 → 409 VERSION_CONFLICT.
+  uniqueIndex("evaluations_subject_rubric_version_idx")
+    .on(table.subjectId, table.rubricId, table.version)
+    .where(sql`${table.status} = 'published'`),
+]);
+
+// Scores por criterio. FKs SIN cascade a criteria/levels: historial protegido
+// (y motivo del 409 RUBRIC_LOCKED de ND-4).
+export const evaluationScores = pgTable("evaluation_scores", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  evaluationId: uuid("evaluation_id").notNull().references(() => evaluations.id, { onDelete: "cascade" }),
+  criteriaId: uuid("criteria_id").notNull().references(() => rubricCriteria.id, { onDelete: "no action" }),
+  levelId: uuid("level_id").notNull().references(() => rubricLevels.id, { onDelete: "no action" }),
+  score: integer("score").notNull(),
+  comment: text("comment"),
+}, (table) => [
+  uniqueIndex("evaluation_scores_evaluation_criteria_idx").on(table.evaluationId, table.criteriaId),
+]);
+
+// Relations (patrón galleries): las queries usan joins explícitos, pero el
+// set relacional mantiene coherente el `with:` de db.query.
+export const rubricsRelations = relations(rubrics, ({ many }) => ({
+  levels: many(rubricLevels),
+  criteria: many(rubricCriteria),
+}));
+
+export const rubricLevelsRelations = relations(rubricLevels, ({ one }) => ({
+  rubric: one(rubrics, { fields: [rubricLevels.rubricId], references: [rubrics.id] }),
+}));
+
+export const rubricCriteriaRelations = relations(rubricCriteria, ({ one, many }) => ({
+  rubric: one(rubrics, { fields: [rubricCriteria.rubricId], references: [rubrics.id] }),
+  descriptors: many(rubricDescriptors),
+}));
+
+export const rubricDescriptorsRelations = relations(rubricDescriptors, ({ one }) => ({
+  criteria: one(rubricCriteria, { fields: [rubricDescriptors.criteriaId], references: [rubricCriteria.id] }),
+  level: one(rubricLevels, { fields: [rubricDescriptors.levelId], references: [rubricLevels.id] }),
+}));
+
+export const evaluationsRelations = relations(evaluations, ({ one, many }) => ({
+  subject: one(users, { fields: [evaluations.subjectId], references: [users.id] }),
+  evaluator: one(users, { fields: [evaluations.evaluatorId], references: [users.id] }),
+  rubric: one(rubrics, { fields: [evaluations.rubricId], references: [rubrics.id] }),
+  scores: many(evaluationScores),
+}));
+
+export const evaluationScoresRelations = relations(evaluationScores, ({ one }) => ({
+  evaluation: one(evaluations, { fields: [evaluationScores.evaluationId], references: [evaluations.id] }),
+  criteria: one(rubricCriteria, { fields: [evaluationScores.criteriaId], references: [rubricCriteria.id] }),
+  level: one(rubricLevels, { fields: [evaluationScores.levelId], references: [rubricLevels.id] }),
+}));
+
+// Types inferidos (patrón del archivo).
+export type Rubric = typeof rubrics.$inferSelect;
+export type NewRubric = typeof rubrics.$inferInsert;
+export type RubricLevel = typeof rubricLevels.$inferSelect;
+export type NewRubricLevel = typeof rubricLevels.$inferInsert;
+export type RubricCriteria = typeof rubricCriteria.$inferSelect;
+export type NewRubricCriteria = typeof rubricCriteria.$inferInsert;
+export type RubricDescriptor = typeof rubricDescriptors.$inferSelect;
+export type NewRubricDescriptor = typeof rubricDescriptors.$inferInsert;
+export type Evaluation = typeof evaluations.$inferSelect;
+export type NewEvaluation = typeof evaluations.$inferInsert;
+export type EvaluationScore = typeof evaluationScores.$inferSelect;
+export type NewEvaluationScore = typeof evaluationScores.$inferInsert;

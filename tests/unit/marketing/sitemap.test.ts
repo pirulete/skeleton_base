@@ -39,8 +39,16 @@ describe("getBaseUrl", () => {
   });
 
   it("env ausente/vacía → literal fallback (nunca URL relativa)", () => {
-    expect(getBaseUrl(undefined)).toBe(FALLBACK_BASE_URL);
-    expect(getBaseUrl("   ")).toBe(FALLBACK_BASE_URL);
+    // El default param de getBaseUrl lee process.env — simular "ausente"
+    // requiere borrar la ambient (hermético aunque corramos con NEXT_PUBLIC_BASE_URL).
+    const ambient = process.env.NEXT_PUBLIC_BASE_URL;
+    delete process.env.NEXT_PUBLIC_BASE_URL;
+    try {
+      expect(getBaseUrl()).toBe(FALLBACK_BASE_URL);
+      expect(getBaseUrl("   ")).toBe(FALLBACK_BASE_URL);
+    } finally {
+      if (ambient !== undefined) process.env.NEXT_PUBLIC_BASE_URL = ambient;
+    }
   });
 });
 

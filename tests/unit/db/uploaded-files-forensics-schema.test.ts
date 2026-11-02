@@ -66,8 +66,12 @@ describe("migración 0011_lyrical_firestar (generada, sin apply)", () => {
       fs.readFileSync(path.join(process.cwd(), "drizzle", "meta", "_journal.json"), "utf8")
     );
     const entries = journal.entries;
-    expect(entries[entries.length - 1].idx).toBe(11);
-    expect(entries[entries.length - 1].tag).toBe("0011_lyrical_firestar");
-    expect(entries[entries.length - 2].tag).toBe("0010_curly_namor");
+    // Localizado por tag (no por posición final): desde Fase R el journal
+    // tiene 0012+ detrás y la aserción de "última entrada" quedaba stale.
+    const i = entries.findIndex((e: { tag: string }) => e.tag === "0011_lyrical_firestar");
+    expect(i).toBeGreaterThan(0);
+    expect(entries[i].idx).toBe(11);
+    expect(entries[i - 1].tag).toBe("0010_curly_namor");
+    expect(entries[i - 1].idx).toBe(10);
   });
 });

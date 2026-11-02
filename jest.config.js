@@ -10,7 +10,22 @@ const config = {
       tsconfig: 'tsconfig.json',
       jsx: 'react-jsx',
     }],
+    // R2: @react-pdf/renderer es ESM-only ("type":"module") y jest corre en
+    // CJS → sus .js (y los de su árbol) se re-escriben a CommonJS con el SWC
+    // de Next (scripts/jest-node-transform.js). Solo rutas de node_modules;
+    // el código del repo sigue en ts-jest.
+    '^.*node_modules/.+\\.jsx?$': '<rootDir>/scripts/jest-node-transform.js',
   },
+  // Sin ignore: los .js ESM de node_modules necesitan el transformer de arriba.
+  // NO se acota a @react-pdf/*: el árbol trae deps ESM-only fuera del scope
+  // (p.ej. color-string@2) y con pnpm el path vive bajo `.pnpm/` — un
+  // negative lookahead fino los deja sin transformar y rompe pdf-smoke.
+  transformIgnorePatterns: [],
+  // R2: resolver con reintento bajo la condición `import` SOLO para requests
+  // `@react-pdf/*` — hay subpaths ESM-only (p.ej. `@react-pdf/hyphenate/en-us`,
+  // exports sin condición `require`) que jest CJS no resuelve. Los demás
+  // paquetes resuelven igual que antes (sin tocar sus condiciones).
+  resolver: '<rootDir>/scripts/jest-resolver.js',
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
   },

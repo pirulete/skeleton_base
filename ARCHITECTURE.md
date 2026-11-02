@@ -47,6 +47,7 @@ Principio: **NUNCA permitir LOCKED** en rutas privadas. TEMPORARY solo si explí
 | `media.manage` (declarada) | ✅ | ✅ | ❌ | ❌ |
 | `contacts.view` (declarada) | ✅ | ✅ | ❌ | ❌ |
 | `galleries.manage` (Fase H) | ✅ | ✅ | ❌ | ❌ |
+| `rubrics.manage` (Fase R) | ✅ | ✅ | ❌ | ❌ |
 | `users.manage` (Fase C) | ✅ | ❌ | ❌ | ❌ |
 | `audit.view` (Fase C) | ✅ | ❌ | ❌ | ❌ |
 
@@ -165,6 +166,21 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 - **UI**: badge de provenance por tile en `media-grid.tsx` (`absolute left-2 bottom-2`, `right-2 top-2` reservado a botones hover; TRUSTED verde / OLD_PHOTO ámbar / SUSPICIOUS rojo / UNVERIFIED neutro, `aria-label`); `upload-dialog.tsx` rama 409 → Sonner "Archivo duplicado — ya existe en la biblioteca" sin recargar.
 - **Dep**: **+`exifr ^7.1.3`** (única dep nueva de la fase, pure JS; UMD `main` → funciona en ts-jest sin tocar jest.config).
 - **Docs/tests**: 409 + campos nuevos en `lib/api-docs/` (POST media); tests `media-forensics` (fixtures EXIF en `tests/fixtures/`), `uploaded-files-forensics-schema`, `media-dedup.spec` (SQL real) y E2E badge/duplicado.
+
+### Rúbricas / Evaluaciones (Fase R)
+
+- **Tablas DB** (6 + 2 enums, migración `drizzle/0012_fluffy_chameleon.sql` **pendiente de apply en Neon** — idx 12 cronológico): `rubrics` (status `rubric_status` draft/active/archived, archivar = soft, **sin DELETE**), `rubric_levels` (4 niveles fijos creados en la tx: Excelente 4 / Bueno 3 / Aceptable 2 / En desarrollo 1), `rubric_criteria`, `rubric_descriptors` (UNIQUE criteria+level), `evaluations` (status `evaluation_status` draft/published, `version` solo en publicadas, `totalScore`/`maxScore` denormalizados, índice único parcial `(subject, rubric, version) WHERE published` anti-carrera), `evaluation_scores` (FKs **sin cascade** a criteria/levels → historial protegido).
+- **Motor puro** (`lib/rubric/`, cero imports de db/renderer): `score.ts` (`computeMaxScore`/`computeTotalScore`/`validatePublish`), `radar.ts` (ND-11: `dimensions: string[]` = criterios, ≤8 renderizables, sin `RADAR_DIMENSIONS`), `evolution.ts` (`computeTrend` + `groupByRubric`), `branding.ts` (R2, ver abajo).
+- **Capability/guards**: `rubrics.manage` = SUPER_ADMIN + ADMIN (EDITOR excluido, ND-9) en `lib/auth/role-utils.ts`; `guardAdmin(session,'rubrics.manage')` en las 13 rutas admin (12 + PDF), `guardUser` + ACTIVE en las 2 rutas del sujeto; 14 entries en `lib/auth/protected-routes.ts`.
+- **Queries**: `lib/db/queries/rubric.ts` (tx de creación rúbrica→niveles→criterios→descriptors, conteos correlacionados, **ND-4 `RUBRIC_LOCKED`** al editar matriz con evaluaciones) y `lib/db/queries/evaluations.ts` (`publishEvaluation` en tx: hard-block `INCOMPLETE` + `version = COALESCE(MAX,0)+1` + UPDATE condicionado a `draft` (ND-13) → 23505 capturado fuera → `VERSION_CONFLICT`; serie `version ASC NULLS LAST`, cobertura advisory).
+- **API (14 ops documentadas en `lib/api-docs/spec.ts`)**: rubrics 4 + evaluations 8 (list/create/get/patch/publish/series/coverage/**pdf**) + user 2. Todos `runtime=nodejs`, Zod `safeParse`→400, 500 genérico, audit post-commit en mutaciones (`lib/audit/events-rubrics.ts`).
+- **UI**: `/admin/rubrics` (lista + filtro estado + `RubricFormDialog` título/criterios×4 descriptors + `RubricMatrixEditor` en `?r={id}` con `key`) y `/admin/evaluations` (lista + creación con selectores de sujetos ACTIVE vía `listUsers` y rúbricas active vía `listRubrics` — **0 endpoints nuevos** + `EvaluationScorer` en `?e={id}`: total en vivo con `computeTotalScore`, cobertura, guardar/publicar con feedback de versión/warnings/`missingCriteria`, `SeriesPanel` con tendencia, botón PDF). Nav admin +2 links condicionales `hasCapability(role,'rubrics.manage')` (patrón D11, iconos lucide ClipboardList/ClipboardCheck).
+- **PDF (D3)**: dep **`@react-pdf/renderer ^4.9.0`** (2ª dep del roadmap, server-only, sin deps nativas) → `lib/rubric/pdf.tsx` (`generateEvaluationPdf` → `renderToBuffer`, barra de marca, radar ≤8 criterios, **fallback de iniciales** si no hay logo o el logo es SVG data-URL — react-pdf no rasteriza SVG) + `GET /api/admin/evaluations/[id]/pdf` (200 `application/pdf` + `Cache-Control: no-store`, 400 draft, 404).
+- **Branding (D4 + ND-2)**: claves `brand_color` (default `#3b82f6`) y `brand_logo_url` (default null) en `marketing_settings` — añadidas como **opcionales** a `settingsSchema` (`lib/marketing/schemas/entities.ts`; Zod strippeaba claves desconocidas) y al form de settings admin (sección "Branding de evaluaciones (PDF)"). Lectura en `lib/rubric/branding.ts` (`resolveBrandColor`/`resolveBrandLogoUrl`/`resolveBrandName`/`getBrandSettings` — nunca lanza, patrón `domain-settings.ts`). **`.env.example` sin cambios (ND-10)**.
+- **Tests**: unit motor/validations/branding + **smoke `%PDF` real** (`tests/unit/rubric/pdf-smoke.test.ts`, `renderToBuffer` sin red) + `tests/unit/api-docs-rubric-ops.test.ts` (14 ops spec ↔ rutas + 0 deriva de dominio) + publish-tx con SQL real (PG local, skip sin `DATABASE_URL`) + API guard/happy (`tests/api/admin/{rubrics,evaluations}/*`, `pdf-happy.spec.ts`) + E2E `tests/e2e/admin-rubrics.spec.ts` (crear→activar→evaluar→scores→publicar v1→descarga PDF `%PDF`).
+- **Jest + ESM (R2)**: `@react-pdf/renderer` es ESM-only (`"type":"module"`) y jest corre en CJS → `jest.config.js` transforma los `.js` de `node_modules` con `scripts/jest-node-transform.js` (SWC de Next, cero deps nuevas), resuelve subpaths ESM-only de `@react-pdf/*` vía `scripts/jest-resolver.js` (reintento con condición `import` solo para ese prefijo) y `transformIgnorePatterns: []`. El código del repo sigue en ts-jest.
+
+
 
 ### Contactos (Fase D)
 

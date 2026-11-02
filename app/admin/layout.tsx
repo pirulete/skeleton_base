@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users } from "lucide-react"
+import { FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users, ClipboardList, ClipboardCheck } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
 import { redirectIfTermsPending } from "@/lib/auth/terms-guard"
 import { hasCapability } from "@/lib/auth/role-utils"
@@ -59,6 +59,24 @@ export default async function AdminLayout({
             </Link>
             {/* D11: links condicionales por capability — sin vías muertas
                 para ADMIN/EDITOR (esos roles serían redirigidos al dashboard). */}
+            {hasCapability(session.user.role, "rubrics.manage") && (
+              <Link
+                href="/admin/rubrics"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ClipboardList className="h-4 w-4" aria-hidden />
+                Rúbricas
+              </Link>
+            )}
+            {hasCapability(session.user.role, "rubrics.manage") && (
+              <Link
+                href="/admin/evaluations"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <ClipboardCheck className="h-4 w-4" aria-hidden />
+                Evaluaciones
+              </Link>
+            )}
             {hasCapability(session.user.role, "users.manage") && (
               <Link
                 href="/admin/users"

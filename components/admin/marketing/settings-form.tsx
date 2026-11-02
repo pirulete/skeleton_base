@@ -25,6 +25,9 @@ type SettingsFormState = {
   contact_email: string;
   gtm_id: string;
   maintenance_mode: boolean;
+  // Branding del export PDF (Fase R2, ND-2) — snake_case = keys de marketing_settings.
+  brand_color: string;
+  brand_logo_url: string;
 };
 
 const EMPTY: SettingsFormState = {
@@ -35,6 +38,8 @@ const EMPTY: SettingsFormState = {
   contact_email: "",
   gtm_id: "",
   maintenance_mode: false,
+  brand_color: "",
+  brand_logo_url: "",
 };
 
 export function SettingsForm() {
@@ -55,6 +60,8 @@ export function SettingsForm() {
       contact_email: typeof s.contact_email === "string" ? s.contact_email : "",
       gtm_id: typeof s.gtm_id === "string" ? s.gtm_id : "",
       maintenance_mode: s.maintenance_mode === true,
+      brand_color: typeof s.brand_color === "string" ? s.brand_color : "",
+      brand_logo_url: typeof s.brand_logo_url === "string" ? s.brand_logo_url : "",
     });
   }
 
@@ -82,6 +89,12 @@ export function SettingsForm() {
       [key]: f[key].map((link, i) => (i === index ? { ...link, ...patch } : link)),
     }));
   };
+
+  // Swatch del color de marca: hex válido → él; si no → el default (mismo
+  // criterio que resolveBrandColor, sin importar lib server-only acá).
+  const brandSwatch = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(form.brand_color.trim())
+    ? form.brand_color.trim()
+    : "#3b82f6";
 
   if (loading) {
     return <div className="space-y-3" aria-busy="true">
@@ -155,6 +168,41 @@ export function SettingsForm() {
               checked={form.maintenance_mode}
               onCheckedChange={(checked) => setForm({ ...form, maintenance_mode: checked })}
             />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Branding de evaluaciones (PDF)</CardTitle></CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="set-brand-color">Color de marca</Label>
+            <div className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className="h-8 w-8 shrink-0 rounded-md border"
+                style={{ backgroundColor: brandSwatch }}
+              />
+              <Input
+                id="set-brand-color"
+                value={form.brand_color}
+                onChange={(e) => setForm({ ...form, brand_color: e.target.value })}
+                placeholder="#3b82f6"
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">Hex #rgb o #rrggbb · vacío = #3b82f6</p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="set-brand-logo">Logo del PDF (URL http(s))</Label>
+            <Input
+              id="set-brand-logo"
+              value={form.brand_logo_url}
+              onChange={(e) => setForm({ ...form, brand_logo_url: e.target.value })}
+              placeholder="https://…"
+            />
+            <p className="text-xs text-muted-foreground">
+              Vacío = monograma con el color de marca (los SVG no se rasterizan).
+            </p>
           </div>
         </CardContent>
       </Card>

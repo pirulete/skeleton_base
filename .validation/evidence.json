@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-11-02T05:59:38.202Z",
-  "sha": "f698bb0aebde924392b5d0533a6114fe3dc75e58",
+  "timestamp": "2026-11-02T17:45:34.319Z",
+  "sha": "9f5db590ef5fe57065f87c1958f0b6ed02c09f94",
   "env": "local",
   "riskLevel": "LOW",
   "most_sensitive_file": null,
@@ -10,7 +10,7 @@
       "status": "pass",
       "command": "npx tsc --noEmit",
       "exitCode": 0,
-      "durationMs": 7713,
+      "durationMs": 15350,
       "testCount": null,
       "testDelta": null
     },
@@ -18,7 +18,7 @@
       "status": "pass",
       "command": "pnpm run lint",
       "exitCode": 0,
-      "durationMs": 19880,
+      "durationMs": 16419,
       "testCount": null,
       "testDelta": null
     },
@@ -26,15 +26,15 @@
       "status": "pass",
       "command": "bash -c 'set -o pipefail; pnpm run test:unit 2>&1 | tail -40'",
       "exitCode": 0,
-      "durationMs": 17646,
-      "testCount": 1028,
+      "durationMs": 13197,
+      "testCount": 1179,
       "testDelta": 0
     },
     "api_tests": {
       "status": "pass",
       "command": "bash -c 'set -o pipefail; npx playwright test tests/api/ --reporter=list 2>&1 | tail -30'",
       "exitCode": 0,
-      "durationMs": 36266,
+      "durationMs": 31592,
       "testCount": null,
       "testDelta": null
     },
@@ -42,7 +42,7 @@
       "status": "pass",
       "command": "bash -c 'set -o pipefail; npx playwright test tests/e2e/ --reporter=list 2>&1 | tail -30'",
       "exitCode": 0,
-      "durationMs": 25643,
+      "durationMs": 23643,
       "testCount": null,
       "testDelta": null
     },
@@ -50,7 +50,7 @@
       "status": "pass",
       "command": "npx next build",
       "exitCode": 0,
-      "durationMs": 28739,
+      "durationMs": 31466,
       "testCount": null,
       "testDelta": null
     },
@@ -58,7 +58,7 @@
       "status": "pass",
       "command": "pnpm run security:secrets 2>&1 | tail -20",
       "exitCode": 0,
-      "durationMs": 902,
+      "durationMs": 1218,
       "testCount": null,
       "testDelta": null
     },
@@ -66,7 +66,7 @@
       "status": "pass",
       "command": "pnpm run security:sast 2>&1 && echo '---JSON-REPORT---' && cat .validation/semgrep-report.json",
       "exitCode": 0,
-      "durationMs": 17766,
+      "durationMs": 17231,
       "testCount": null,
       "testDelta": null
     },
@@ -74,7 +74,7 @@
       "status": "pass",
       "command": "node scripts/check-api-integration.js",
       "exitCode": 0,
-      "durationMs": 160,
+      "durationMs": 119,
       "testCount": null,
       "testDelta": null
     },
@@ -82,7 +82,7 @@
       "status": "pass",
       "command": "node scripts/ocr-review.js 2>&1",
       "exitCode": 0,
-      "durationMs": 126,
+      "durationMs": 81,
       "testCount": null,
       "testDelta": null
     },
@@ -90,7 +90,7 @@
       "status": "pass",
       "command": "pnpm run security:deps 2>&1 | tail -30",
       "exitCode": 0,
-      "durationMs": 14672,
+      "durationMs": 10397,
       "testCount": null,
       "testDelta": null
     },
@@ -98,7 +98,7 @@
       "status": "pass",
       "command": "node scripts/check-env-vars.js 2>&1",
       "exitCode": 0,
-      "durationMs": 234,
+      "durationMs": 274,
       "testCount": null,
       "testDelta": null
     },

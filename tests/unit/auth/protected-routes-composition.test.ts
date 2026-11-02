@@ -55,6 +55,7 @@ describe("protected-routes composition (D13)", () => {
     const total = Object.keys(routeProtection).length;
     // Base: private(3) + users(5) + audit(1) + sessions(5) + notifications(2)
     //       + step-up(1) + admin terms(5) + user terms(2) + public terms(1) = 25
-    expect(total).toBe(marketingCount + 25);
+    //       + rubrics/evaluations (Fase R: 11 admin + PDF + 2 user) = 39
+    expect(total).toBe(marketingCount + 39);
   });
 });

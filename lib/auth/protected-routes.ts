@@ -16,6 +16,7 @@
  *   marketing.settings   → SUPER_ADMIN | ADMIN
  *   notifications.manage → SUPER_ADMIN | ADMIN
  *   galleries.manage     → SUPER_ADMIN | ADMIN
+ *   rubrics.manage       → SUPER_ADMIN | ADMIN (Fase R)
  *   users.manage         → SUPER_ADMIN
  *   audit.view           → SUPER_ADMIN
  *
@@ -226,6 +227,110 @@ const baseRouteProtection = {
     allowedStatuses: ['ACTIVE'],
     description: 'Acepta la versión vigente (idempotente; 400 VERSION_NOT_CURRENT; 403 status ≠ ACTIVE)',
     audit: 'auditTermsAccepted(user, termsVersionId)',
+  },
+
+  // ─── ADMIN RUBRICS / EVALUATIONS (Fase R) ───────────────────────
+  // ND-9: rubrics.manage = SUPER_ADMIN | ADMIN (EDITOR excluido: datos
+  // de usuarios, no contenido de marketing). 14 rutas: 11 admin + PDF (R2)
+  // + 2 /api/user/evaluations (R1b.3, guardUser + ACTIVE).
+  'GET /api/admin/rubrics': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Lista rúbricas con counts de criterios/niveles (limit/offset/status)',
+  },
+  'POST /api/admin/rubrics': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Crea rúbrica en draft (tx: 4 niveles + criterios + 4 descriptors por criterio)',
+    audit: 'auditRubricCreated(rubric)',
+  },
+  'GET /api/admin/rubrics/[id]': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Detalle de rúbrica (levels/criteria/descriptors por sortOrder) · 404',
+  },
+  'PATCH /api/admin/rubrics/[id]': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Edita título/status/matriz; 409 RUBRIC_LOCKED si criteria con evaluaciones (ND-4); 409 NOT_DRAFT no aplica',
+    audit: 'auditRubricUpdated/Archived(rubric)',
+  },
+  'GET /api/admin/evaluations': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Lista evaluaciones con subjectName/rubricTitle (limit/offset/filtros)',
+  },
+  'POST /api/admin/evaluations': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Crea draft; 409 RUBRIC_NOT_ACTIVE/RUBRIC_ARCHIVED/SUBJECT_NOT_ACTIVE; subject solo ACTIVE',
+    audit: 'auditEvaluationCreated(evaluation)',
+  },
+  'GET /api/admin/evaluations/[id]': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Detalle con scores enriquecidos (criterionName/levelName) · 404',
+  },
+  'PATCH /api/admin/evaluations/[id]': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Guarda scores solo en draft (409 NOT_DRAFT); recalcula totalScore; 400 levelId ajeno a la rúbrica',
+    audit: 'auditEvaluationUpdated(evaluation)',
+  },
+  'POST /api/admin/evaluations/[id]/publish': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Publica en tx versionada; 409 NOT_DRAFT/INCOMPLETE+missingCriteria/VERSION_CONFLICT; warnings ALREADY_PUBLISHED',
+    audit: 'auditEvaluationPublished(evaluation)',
+  },
+  'GET /api/admin/evaluations/series': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Serie histórica (NULLS LAST) + trend computeTrend · 400/404',
+  },
+  'GET /api/admin/evaluations/coverage': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Cobertura advisory de rúbricas active + alreadyEvaluated · 400/404',
+  },
+  'GET /api/admin/evaluations/[id]/pdf': {
+    guard: 'guardAdmin',
+    capability: 'rubrics.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Export PDF (R2, runtime=nodejs); 400 draft · 404 · 200 %PDF attachment; solo lectura',
+  },
+  'GET /api/user/evaluations': {
+    guard: 'guardUser',
+    allowedStatuses: ['ACTIVE'],
+    description: 'Evaluaciones publicadas propias del sujeto (limit/offset; rubricTitle vía join — obs-1)',
+  },
+  'GET /api/user/evaluations/[id]': {
+    guard: 'guardUser',
+    allowedStatuses: ['ACTIVE'],
+    description: 'Detalle read-only publicado propio; ajena/draft/malformado → 404 (anti-IDOR)',
   },
 
   // ─── PUBLIC TERMS — sin auth (Fase N §1.3) ─────────────────────

@@ -169,8 +169,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "admin"
+    },
+    {
+      "changeId": "2026-11-02-rubricas-pdf",
+      "timestamp": "2026-11-02T17:46:11.790Z",
+      "iterations": 3,
+      "gatesFailed": 4,
+      "loopDurationMs": 42303118,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "admin"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-11-02T06:00:39.862Z"
+  "updatedAt": "2026-11-02T17:46:11.791Z"
 }

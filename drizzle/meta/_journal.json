@@ -85,6 +85,13 @@
       "when": 1793580710189,
       "tag": "0011_lyrical_firestar",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1793602074770,
+      "tag": "0012_fluffy_chameleon",
+      "breakpoints": true
     }
   ]
 }

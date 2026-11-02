@@ -27,6 +27,10 @@ import { userTermsTags, userTermsPaths } from './paths/user-terms'
 import { publicTermsPaths } from './paths/public-terms'
 import { authStepUpPaths } from './paths/auth-step-up'
 import { termsSchemas } from './schemas/terms'
+import { adminRubricsTags, adminRubricsPaths } from './paths/admin-rubrics'
+import { adminEvaluationsTags, adminEvaluationsPaths } from './paths/admin-evaluations'
+import { userEvaluationsTags, userEvaluationsPaths } from './paths/user-evaluations'
+import { rubricSchemas } from './schemas/rubrics'
 
 const spec = {
   openapi: '3.0.3',
@@ -311,11 +315,11 @@ const spec = {
 // en lib/api-docs/{paths,schemas}/ para no acumular líneas en este archivo.
 const apiSpec = {
   ...spec,
-  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags, adminTranslationsTags, adminUsersTags, adminSessionsTags, adminAuditTags, userChangePasswordTags, adminTermsTags, userTermsTags],
-  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths, ...adminTranslationsPaths, ...adminUsersPaths, ...adminSessionsPaths, ...adminAuditPaths, ...userChangePasswordPaths, ...adminTermsPaths, ...userTermsPaths, ...publicTermsPaths, ...authStepUpPaths },
+  tags: [...spec.tags, adminMarketingTags, notificationsTags, adminNotificationsTags, adminMediaTags, adminContactsTags, adminGalleriesTags, publicGalleriesTags, adminTranslationsTags, adminUsersTags, adminSessionsTags, adminAuditTags, userChangePasswordTags, adminTermsTags, userTermsTags, adminRubricsTags, adminEvaluationsTags, userEvaluationsTags],
+  paths: { ...spec.paths, ...publicMarketingPaths, ...adminMarketingPaths, ...notificationsPaths, ...adminMediaPaths, ...adminContactsPaths, ...adminGalleriesPaths, ...publicGalleriesPaths, ...adminTranslationsPaths, ...adminUsersPaths, ...adminSessionsPaths, ...adminAuditPaths, ...userChangePasswordPaths, ...adminTermsPaths, ...userTermsPaths, ...publicTermsPaths, ...authStepUpPaths, ...adminRubricsPaths, ...adminEvaluationsPaths, ...userEvaluationsPaths },
   components: {
     ...spec.components,
-    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas, ...usersSchemas, ...sessionsSchemas, ...auditSchemas, ...termsSchemas },
+    schemas: { ...spec.components.schemas, ...marketingSchemas, ...notificationsSchemas, ...mediaSchemas, ...contactsSchemas, ...gallerySchemas, ...usersSchemas, ...sessionsSchemas, ...auditSchemas, ...termsSchemas, ...rubricSchemas },
   },
 }
 

@@ -303,6 +303,8 @@ export const marketingSchemas = {
       contact_email: { type: 'string', maxLength: 200, description: 'Email de contacto público. "" = sin configurar (fallback literal).' },
       gtm_id: { type: 'string', maxLength: 100, description: 'Google Tag Manager ID (GTM-XXXXXXX). "" = sin configurar (fallback env NEXT_PUBLIC_GTM_ID).' },
       maintenance_mode: { type: 'boolean', description: 'Persiste el flag; la aplicación efectiva llega en v0.3.' },
+      brand_color: { type: 'string', maxLength: 7, description: 'Color de marca del export PDF (hex #rgb/#rrggbb). "" = default #3b82f6 (Fase R2).' },
+      brand_logo_url: { type: 'string', maxLength: 500, description: 'Logo del export PDF (URL http(s)). "" / ausente = monograma con el color de marca (Fase R2).' },
     },
   },
 } as const
