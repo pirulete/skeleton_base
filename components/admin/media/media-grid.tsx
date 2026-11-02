@@ -29,6 +29,16 @@ export type MediaFile = {
   storagePath: string | null;
   blobUrl: string | null;
   createdAt: string | Date;
+  provenance: string; // TRUSTED | SUSPICIOUS | OLD_PHOTO | UNVERIFIED (Fase Q)
+  sha256?: string | null;
+};
+
+/** Estilos del chip de provenance por valor (tokens Tailwind existentes). */
+const PROVENANCE_STYLES: Record<string, string> = {
+  TRUSTED: "bg-emerald-500/15 text-emerald-600",
+  OLD_PHOTO: "bg-amber-500/15 text-amber-600",
+  SUSPICIOUS: "bg-destructive/15 text-destructive",
+  UNVERIFIED: "bg-muted text-muted-foreground",
 };
 
 const PAGE_SIZE = 50;
@@ -168,6 +178,12 @@ export function MediaGrid({
                     Sin preview
                   </div>
                 )}
+                <span
+                  className={`absolute bottom-2 left-2 rounded-full px-1.5 py-0.5 text-[10px] ${PROVENANCE_STYLES[file.provenance] ?? PROVENANCE_STYLES.UNVERIFIED}`}
+                  aria-label={`Provenance: ${file.provenance}`}
+                >
+                  {file.provenance}
+                </span>
                 <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                   {file.blobUrl && (
                     <Button

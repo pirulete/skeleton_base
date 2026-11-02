@@ -87,10 +87,11 @@ describe("migración 0010 (DDL template)", () => {
     expect(templateDdl).not.toContain(`CREATE TYPE`);
   });
 
-  it("journal: idx 10 al final, `when` creciente (orden cronológico) y snapshot presente", () => {
-    const last = journal.entries[journal.entries.length - 1];
-    expect(last.idx).toBe(10);
-    expect(last.tag).toBe("0010_curly_namor");
+  it("journal: 0010 en idx 10, secuencia contigua `when` creciente y snapshot presente", () => {
+    // Anti-drift: 0010 ya NO es la última del journal (0011 media-forense le
+    // sigue) — el invariant real es que 0010 esté en idx 10 y el orden sea cronológico.
+    const entry10 = journal.entries.find((e: { idx: number }) => e.idx === 10);
+    expect(entry10?.tag).toBe("0010_curly_namor");
     for (let i = 1; i < journal.entries.length; i++) {
       expect(journal.entries[i].when).toBeGreaterThanOrEqual(journal.entries[i - 1].when);
       expect(journal.entries[i].idx).toBe(journal.entries[i - 1].idx + 1);

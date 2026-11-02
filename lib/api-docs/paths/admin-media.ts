@@ -35,7 +35,7 @@ export const adminMediaPaths = {
       tags: ['Media Admin'],
       summary: 'Subir imagen (multipart/form-data)',
       description:
-        'Sube a Vercel Blob (pathname server-side `media/{YYYY}/{MM}/{uuid}-{slug}`) e INSERTa la fila. Validación MIME/size ANTES de llamar blob. Sin BLOB_READ_WRITE_TOKEN → 503 (estado degradado).',
+        'Dedup forense (Fase Q): hash SHA-256 del binario → si el mismo contenido ya existe responde 409 ANTES de subir a storage; si no, extrae EXIF (GPS/fecha, advisory), clasifica provenance y sube a Vercel Blob (pathname server-side `media/{YYYY}/{MM}/{uuid}-{slug}`) + INSERTa la fila. Validación MIME/size ANTES de llamar blob. Sin BLOB_READ_WRITE_TOKEN → 503 (estado degradado).',
       security: [{ bearerAuth: [] }],
       requestBody: {
         required: true,
@@ -43,12 +43,16 @@ export const adminMediaPaths = {
       },
       responses: {
         '201': {
-          description: 'Archivo subido',
+          description: 'Archivo subido (con campos forenses: sha256, exif_*, provenance)',
           content: { 'application/json': { schema: { type: 'object', properties: { file: { $ref: '#/components/schemas/UploadedFile' } } } } },
         },
         '400': { description: 'Archivo ausente o MIME fuera de allowlist (sin SVG)' },
         '401': { description: 'No autenticado' },
         '403': { description: 'Sin capability media.manage' },
+        '409': {
+          description: 'Duplicado: el mismo sha256 ya existe (pre-check o carrera 23505) — sin nueva fila ni blob',
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/DuplicateFileResponse' } } },
+        },
         '413': { description: 'Archivo mayor a 4 MB (rechazado antes del blob)' },
         '502': { description: 'Fallo de Blob storage (sin INSERT)' },
         '503': { description: 'Storage no configurado (BLOB_READ_WRITE_TOKEN)' },

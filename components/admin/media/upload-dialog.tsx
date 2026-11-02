@@ -41,6 +41,13 @@ export function MediaUploadDialog({
       const form = new FormData();
       form.append("file", file);
       const res = await fetch("/api/admin/media", { method: "POST", body: form });
+      if (res.status === 409) {
+        // Duplicado (mismo contenido ya en la biblioteca) — sin fila nueva, sin reload.
+        const data = await res.json().catch(() => null);
+        toast.error("Archivo duplicado — ya existe en la biblioteca");
+        if (data?.existingFile?.blobUrl) toast.info(`URL existente: ${data.existingFile.blobUrl}`);
+        return;
+      }
       if (!res.ok) throw new Error(await parseAdminError(res));
       toast.success("Imagen subida");
       onUploaded();
