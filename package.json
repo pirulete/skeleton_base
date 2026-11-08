@@ -10,6 +10,8 @@
   "scripts": {
     "build": "next build && pnpm run db:migrate",
     "dev": "next dev",
+    "harness:check": "node scripts/sync-harness.mjs --check",
+    "harness:sync": "node scripts/sync-harness.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "start": "next start",
