@@ -73,6 +73,17 @@ Con una conexión a la DB (ej: `pnpm run db:studio`), crea un usuario con estado
 - Crear features con `/ship-feature <idea>` (ver `README.md` → Agent Team)
 - Ajustar la parte pública en `app/(public)`, el área privada en `app/(app)`, el back-office en `app/admin`
 
+### Checklist de puesta en marcha (harness completo)
+
+1. **DB**: agregar `DATABASE_URL` (Neon) a `.env.local` → `pnpm run db:migrate` → `pnpm run db:verify` (verifica con `information_schema.columns` las columnas de las últimas migraciones — el migrador puede reportar "exitoso" sin haberlas aplicado). Sin `DATABASE_URL`, las suites `tenant-isolation` y los API/E2E con SQL real skipean limpio.
+2. **Storage (opcional)**: `BLOB_READ_WRITE_TOKEN` para media/galerías; sin él, el upload queda degradado con banner (CRUD en DB operativo).
+3. **Smoke**: `pnpm run smoke` + `node scripts/validate-harness.js --all` en verde antes del primer release (guarda el resultado en `.validation/status.json`).
+4. **CI/CD (opt-in, tras push a GitHub)**: sin configurar, los workflows quedan verdes con `::warning::`. Para activarlos:
+   - `ci.yml` → secrets `DATABASE_URL_PREVIEW` y `NEXTAUTH_SECRET_PREVIEW` (paso de API tests; el build de forks nunca los ve).
+   - `post-deploy.yml` → environment `production` con var `NEXT_PUBLIC_BASE_URL` (smoke de identidad por sha + `DATABASE_BACKUP_URL` para el backup Neon→Blob).
+   - `e2e-preview.yml` → environment `preview` con var `PREVIEW_URL` (smoke E2E no bloqueante).
+5. **Agentes**: con `.validation/status.json` en `pass`, los workflows `/ship-feature`, `/fix-problems`, `/validate`, `/design` y `/ponytail-review` quedan listos (clasificación Task Size automática en `/ship-feature`, override con `--size xs|s|m`).
+
 ## 9. Actualizar el harness desde el proyecto fuente (StreetMove)
 
 Cuando cambies algo en el harness de StreetMove (agentes, workflows, scripts, configs) y quieras traerlo al skeleton:
