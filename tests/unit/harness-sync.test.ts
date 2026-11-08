@@ -25,6 +25,7 @@ import {
   shaExistsIn,
   resolveSrcSha,
   planReview,
+  parseDiffMap,
   buildReport,
   checkStatus,
   isSha,
@@ -273,6 +274,49 @@ describe("git real: resolveSrcSha / diffSince / countBehind / shaExistsIn", () =
     expect(bad[0].shaMissing).toBe(true);
     // archivo inexistente en SRC → omitido
     expect(planReview(["no.ts"], { srcRoot: repo, dstRoot: dst, lastSha: sha1, fsImpl: fs })).toEqual([]);
+  });
+
+  it("planReview detecta cambios en rutas con corchetes (regresión pathspec-glob)", () => {
+    // Sin `:(literal)`, git interpreta `[...nextauth]` como glob → diff SIEMPRE vacío
+    // y el REVIEW de app/api/auth/[...nextauth]/route.ts nunca se reportaba.
+    const r2 = tmpDir("sync-bracket-");
+    execSync("git init -q", { cwd: r2 });
+    execSync("git config user.email t@t.t", { cwd: r2 });
+    execSync("git config user.name t", { cwd: r2 });
+    const rel = "app/api/auth/[...nextauth]/route.ts";
+    fs.mkdirSync(path.dirname(path.join(r2, rel)), { recursive: true });
+    fs.writeFileSync(path.join(r2, rel), "v1\n");
+    execSync("git add . && git commit -q -m init", { cwd: r2 });
+    const sha = resolveSrcSha(r2)!;
+    fs.writeFileSync(path.join(r2, rel), "v2\n");
+    execSync("git add . && git commit -q -m cambio", { cwd: r2 });
+    const dst = tmpDir("sync-bracket-dst-");
+    fs.mkdirSync(path.dirname(path.join(dst, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dst, rel), "v1\n");
+    const res = planReview([rel], { srcRoot: r2, dstRoot: dst, lastSha: sha, fsImpl: fs });
+    expect(res).toHaveLength(1);
+    expect(res[0].changedInSrc).toBe(true);
+    expect(res[0].diff).toContain("+v2");
+  });
+});
+
+describe("parseDiffMap", () => {
+  it("separa chunks por header `diff --git a/<p> b/<p>`", () => {
+    const out = [
+      "diff --git a/a.ts b/a.ts", "index abc..def 100644", "--- a/a.ts", "+++ b/a.ts",
+      "@@ -1 +1 @@", "-old", "+new",
+      "diff --git a/b.ts b/b.ts", "index 111..222 100644", "@@ -1 +1 @@", "-x", "+y",
+    ].join("\n");
+    const map = parseDiffMap(out);
+    expect(map.size).toBe(2);
+    expect(map.get("a.ts")).toContain("+new");
+    expect(map.get("b.ts")).toContain("+y");
+    expect(map.get("a.ts")).toContain("diff --git a/a.ts");
+  });
+
+  it("diff vacío → map vacío (null lo trata como vacío)", () => {
+    expect(parseDiffMap("").size).toBe(0);
+    expect(parseDiffMap(null as unknown as string).size).toBe(0);
   });
 });
 
