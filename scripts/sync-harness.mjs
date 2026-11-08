@@ -153,16 +153,23 @@ function main() {
       // Commit SELECTIVO: solo lo que este sync escribió (rutas COPY + estado).
       // Nunca `git add -A`: en un clon con WIP de dominio arrastraría trabajo ajeno.
       const stagePaths = [...copied, ".validation/sync-state.json"];
+      const gitErr = (e) => String((e && (e.stderr || e.message)) || "").trim();
       try {
         execSync(`git add -- ${stagePaths.map((p) => JSON.stringify(p)).join(" ")}`, {
           cwd: PROJECT_ROOT, stdio: ["pipe", "pipe", "pipe"],
         });
+      } catch (e) {
+        console.error(`⚠️  git add falló: ${gitErr(e)}`);
+      }
+      try {
         execSync(`git commit -q -m ${JSON.stringify(`chore(sync): harness desde ${srcId}`)}`, {
           cwd: PROJECT_ROOT, stdio: ["pipe", "pipe", "pipe"],
         });
         console.log("✅ Commit de sync creado (solo rutas del manifest)");
-      } catch {
-        console.log("ℹ️  Sin cambios que committear (o commit falló)");
+      } catch (e) {
+        const msg = gitErr(e);
+        if (/nothing to commit/i.test(msg)) console.log("ℹ️  Sin cambios que committear");
+        else console.error(`⚠️  git commit falló: ${msg}`);
       }
     }
   } else {
