@@ -485,20 +485,27 @@ Si `FEATURES.md` no existe aún, crear el archivo con la primera entrada.
   - Existencia de sección "Documentation Rules" en AGENTS.md
   - Uso de agentes correctos: permisos (edit/bash allow) y módulo esperado por tipo de archivo
 
-## Harness Sync (desde StreetMove)
+## Harness Sync (StreetMove ⇄ skeleton ⇄ clonados)
 
-Este skeleton se mantiene sincronizado con el harness del proyecto fuente (StreetMove) vía `scripts/sync-harness.mjs`:
+`scripts/sync-harness.mjs` (CLI fino; motor CJS testeable en `lib/modules/harness/sync.js`) sincroniza el harness en **cualquier dirección** — la fuente la define `--src`:
 
 ```bash
-node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --dry-run  # sin tocar nada
-node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --apply    # copia COPY + reporte REVIEW + commit
+# Upstream (flujo histórico): StreetMove → skeleton
+node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite            # dry-run (default)
+node scripts/sync-harness.mjs --src ../StreetMove/StreetMoveWebsite --apply    # COPY + reporte + commit selectivo
+
+# Upgrade path post-clon: skeleton → clon (dentro del clon)
+pnpm run harness:check -- --src <ruta-del-skeleton>   # ¿está el clon desfasado? (exit 1 si detrás)
+pnpm run harness:sync  -- --src <ruta-del-skeleton>   # dry-run
+pnpm run harness:sync  -- --src <ruta-del-skeleton> --apply
 ```
 
-- **COPY**: archivos genéricos sobrescritos directo (configs, `components/ui`, lib genérico, scripts). 
-- **REVIEW**: archivos adaptados/generificados (`AGENTS.md`, `opencode.json`, `auth.ts`, `lib/db/schema.ts`, `scripts/validate-harness.js`, etc.) — NO se copian; se genera `production_artifacts/sync/YYYY-MM-DD/sync-report.md` con el `git diff` del fuente desde la última sync para portar a mano manteniendo el whitelabel.
-- El SHA de la última sync vive en `.validation/sync-state.json`.
+- **Manifest único**: `harness-manifest.json` con `copy` (se sobrescriben; entrada con `/` final = directorio recursivo), `review` (NUNCA se copian → reporte `production_artifacts/sync/YYYY-MM-DD/sync-report.md` con el diff del fuente desde la última sync para portar a mano manteniendo el whitelabel) y `never` (propio de cada proyecto). **Toda entrada copy/review debe estar trackeada en git** — lo hace cumplir un unit test (`tests/unit/harness-sync.test.ts`).
+- **Estado por fuente**: `.validation/sync-state.json` v2 `{ version, sources: { [srcId]: { last_src_sha, synced_at } } }` — los flujos no se pisan; el formato viejo `{last_src_sha}` se migra solo bajo `StreetMoveWebsite`.
+- **Commit selectivo**: `git add -- <solo rutas COPY copiadas + .validation/sync-state.json>` — jamás `git add -A` (el WIP de dominio del clon queda intacto) y **idempotente** (sin trabajo real ni SHA nuevo → sin reporte/estado/commit).
+- **`harness:check`**: `exit 1` cuando el destino está detrás de la fuente (listo para warning-gate futuro).
 
-Al tocar cualquiera de estos archivos en el fuente, correr `--dry-run` para ver el impacto antes de portar. Detalle en `QUICKSTART.md` §9.
+Al tocar cualquiera de estos archivos en el fuente, correr `--dry-run` para ver el impacto antes de portar. Detalle en `QUICKSTART.md` §9 (upstream) y §10 (propagación a clonados).
 
 ## Artifact Completeness Validator
 

@@ -105,6 +105,37 @@ Cómo funciona:
 
 ---
 
+## 10. Propagar mejoras de plantilla a clonados (upgrade path)
+
+Si este skeleton es tu plantilla y ya tienes clonados, dos caminos complementarios:
+
+**A. Sync espejo (funciona en cualquier clon, incluso con WIP de dominio):**
+
+```bash
+# Dentro del clon:
+pnpm run harness:check -- --src <ruta-del-skeleton>    # ¿estoy desfasado? (exit 1 si detrás)
+pnpm run harness:sync  -- --src <ruta-del-skeleton>    # dry-run: qué cambiaría
+pnpm run harness:sync  -- --src <ruta-del-skeleton> --apply
+```
+
+- `copy` se actualiza solo; `review` (AGENTS.md, auth.ts, schema.ts…) genera un reporte para portar a mano (el whitelabel del clon queda intacto); `never` no se toca.
+- El apply **solo commitea rutas del manifest** — tu trabajo en curso queda fuera del commit y es idempotente.
+- El inventario vive en `harness-manifest.json` (copy / review / never).
+
+**B. Git nativo (clones creados con `git clone` del skeleton — historia compartida):**
+
+```bash
+git remote add template <url-o-ruta-del-skeleton>
+git fetch template
+git merge template/main          # conflicta solo en archivos tocados por ambos (= los REVIEW)
+# o propagar fases concretas:
+git log template/main --grep '^harness:' && git cherry-pick <sha>
+```
+
+- Convención: los commits de harness llevan prefijo `harness:` para filtrarlos/cherry-pick limpio.
+
+**Regla de ownership**: COPY automático · REVIEW siempre manual · nunca merge ciego de archivos whitelabel.
+
 ## Opcion rapida: Blueprint
 
 Si prefieres un setup automatizado:

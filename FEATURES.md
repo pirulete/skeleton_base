@@ -1,5 +1,79 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Dependencias: actualización dentro de ranges para cerrar lote de CVEs — 2026-11-08
+
+> status: released
+> release: v0.2
+> date: 2026-11-08
+> change_id: 2026-11-08-deps-audit-update
+> module: infra
+> tags: [deps, security, harness]
+
+### Problema
+
+Al validar el sync espejo (T1), el gate `audit_deps` pasaba en la mañana (exit 0) y luego falló: `pnpm audit` reportó **68 vulnerabilities (9 critical, 25 high)** — advisories nuevos del día: múltiples RCEs de Next.js (`<16.4.1`), handlebars, `@sentry/nextjs`, dompurify, sharp, postcss. Además el propio gate corrió fuera de tiempo (timeout 120 s bajo carga extrema del sistema, load ~49) y el typecheck real falló por un `TS7006` en el test nuevo.
+
+### Solución Implementada
+
+- **`pnpm update` (solo dentro de los ranges de `package.json`, majors intactos)**: `next ^16.1.6 → ^16.4.5` (parchea los RCE ≥16.3.3/16.4.1 y SSRF/cache-poisoning ≥16.3.8), `@sentry/nextjs 9.47.2`, `@tiptap/* 3.33.0`, `@playwright/test 1.65.0`, `drizzle-orm 0.45.4`, `pg 8.23.1`, `resend 6.37.0`, `eslint 10.14`, `typescript 5.9.3`, `tailwindcss/postcss 4.3.5/8.5.32`, etc. Resultado: **68 → 17 vulns (0 critical, 1 high)**.
+- **Fix de typecheck**: `TS7006` anotado en `tests/unit/harness-sync.test.ts` (parámetro del filter, contexto `any` desde el módulo CJS sin tipos).
+- **High restante (documentado, out-of-scope)**: `zod <4.6.6` (memoria con colecciones oversized) — parche solo en zod v4 = migración con breaking changes → follow-up.
+
+### Archivos Modificados
+
+- `package.json` (+41 ranges dentro de mismo major; nota: `next-auth` quedó como pin exacto `5.0.0-beta.32` por normalización de pnpm con prerelease)
+- `pnpm-lock.yaml` (regenerado)
+- `tests/unit/harness-sync.test.ts` (anotación TS7006)
+
+### Tests
+
+- Gates completos tras el update: typecheck, lint, unit, api, e2e, build (Next 16.1→16.4), secrets, sast, audit_deps (dentro de timeout) — `--all` al cierre.
+
+### Pendientes
+
+- Migración **zod v3 → v4** (único high restante; afecta schemas en `lib/validations/*`).
+- Endurecer `audit_deps` con `set -o pipefail` en `lib/modules/harness/gates.js` (hoy el exit lo da `tail`; el fallo real fue timeout) — solo después de zod v4, para no dejar el gate permanentemente rojo.
+
+## ✨ Harness: sync espejo skeleton→clon — upgrade path post-clon (T1) — 2026-11-08
+
+> status: released
+> release: v0.2
+> date: 2026-11-08
+> change_id: 2026-11-08-harness-sync-espejo
+> module: infra
+> tags: [harness, sync, infra, tests]
+
+### Problema
+
+El sync de harness era unidireccional StreetMove→skeleton con estado mono-fuente (`{last_src_sha}`), listas COPY/REVIEW inline sin testear y `git add -A` en el apply. Un clon del skeleton no tenía forma de recibir mejoras de la plantilla → cada clon se desvía para siempre (el REVIEW manual ya lo vivía el flujo StreetMove). Además el apply no era idempotente y el fanout de ~114 spawns de git por sync se colgaba bajo carga del sistema.
+
+### Solución Implementada
+
+- **Manifest único `harness-manifest.json`**: `copy` (51→49, dirs con `/` final = recursivos), `review` (57) y `never` (25→27, ahora explícito). Regla: toda entrada copy/review debe estar trackeada en git — verificada por unit test. Artefactos locales de opencode (`.opencode/package.json`, `.opencode/.gitignore`) movidos a `never`.
+- **Motor testeable `lib/modules/harness/sync.js`** (CJS, patrón validate.js/evidence.js): `loadManifest` (JSON + disjuncción), `normalizeState` v2 con migración retrocompat del formato viejo (bajo `StreetMoveWebsite`), `getState`/`withUpdate` aíslan fuentes, `classify`, `expandEntries` (dirs recursivos), `planCopy`/`applyCopy` (byte-compare), `planReview` (**UN diff combinado** con `:(literal)` — 2 spawns en vez de ~114, y arregla el pathspec-glob que dejaba el diff de `app/api/auth/[...nextauth]/route.ts` siempre vacío), `buildReport`, `checkStatus`, `countBehind` (anti-injection: SHA validado por regex).
+- **CLI fino `scripts/sync-harness.mjs`**: `--src` (agnóstico de dirección: upstream o skeleton→clon), `--src-id`, `--apply` (default dry-run) y **`--check`** (desfase con `exit 1`). **Commit selectivo** (`git add -- <rutas COPY copiadas + estado>`, jamás `git add -A` → el WIP del clon queda fuera), mensaje `chore(sync): harness desde <srcId>`, errores de git visibles, e **idempotente** (sin trabajo real ni SHA nuevo → sin reporte/estado/commit).
+- **Estado por fuente**: `.validation/sync-state.json` v2 `{ sources: { srcId: {...} } }` — los flujos StreetMove y skeleton no se pisan.
+- **`.env.example` trackeable**: la regla `.env*` del `.gitignore` lo ignoraba → los clones jamás lo recibían; añadida la negación `!.env.example` y el archivo se committea por primera vez.
+- **Scripts**: `pnpm run harness:sync` / `pnpm run harness:check`.
+- **Docs**: QUICKSTART §10 (propagación a clonados: script A + git-remoto/cherry-pick B, regla de ownership COPY auto/REVIEW manual) y AGENTS.md §Harness Sync reescrito (bidireccional, paridad byte con `.agents/agents.md`).
+
+### Archivos Modificados
+
+- Nuevos: `harness-manifest.json`, `lib/modules/harness/sync.js`, `tests/unit/harness-sync.test.ts`
+- Editados: `scripts/sync-harness.mjs` (CLI fino), `package.json` (+2 scripts), `.gitignore` (`!.env.example`), `.env.example` (trackeado por primera vez), `AGENTS.md`, `.agents/agents.md`, `QUICKSTART.md`
+- Artefactos: `production_artifacts/2026-11-08-harness-sync-espejo/technical-design.md`, `production_artifacts/2026-11-08-harness-sync-espejo/change-map.md`
+
+### Tests
+
+- Unit: `tests/unit/harness-sync.test.ts` (33: manifest real + disjunción + rutas trackeadas, validación de manifest corrupto, estado v2/legacy/aislamiento, classify, expand/plan/apply copy, git real en repo temporal con diff/countBehind/shaExists, planReview firstSync/diff/shaMissing/**regresión corchetes**, parseDiffMap, buildReport, checkStatus) + `tests/unit/agents-docs.test.ts` (9, paridad AGENTS.md).
+- Acceptance manual con clon fake (evidencia): apply 1.32s → copy restaurado · review NO copiado (reporte generado) · never/WIP intactos y fuera del commit · estado v2 dual (legacy `StreetMoveWebsite` preservado) · 2º apply sin commit nuevo (idempotencia) · `--check` desfase exit 1 / al día exit 0 · dry-run upstream con `--src` ausente → error limpio.
+- Verificación: `npx tsc --noEmit` 0 · suites verdes · `--all` completo al cierre.
+
+### Pendientes
+
+- **T2 (documentado en QUICKSTART §10)**: git nativo para clones con historia compartida (`remote template` + merge/cherry-pick por prefijo `harness:`) — complemento manual, sin código.
+- **T3 (límite conocido)**: los tests del harness (`tests/unit/harness-*.test.ts`) no se propagan automáticamente vía sync; port manual por REVIEW cuando aplique.
+
 ## ✨ Harness: Task Size Classify (ODD) + madurez REST (RMM) en los agentes — 2026-11-08
 
 > status: released
