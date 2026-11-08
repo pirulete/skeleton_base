@@ -23,8 +23,8 @@ yarn-error.log*
 # vercel
 .vercel
 
-# test coverage
-coverage/
+# test coverage (raiz — el prefijo / evita ignorar app/api/.../coverage/)
+/coverage/
 
 # development artifacts
 production_artifacts/
