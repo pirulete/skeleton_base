@@ -127,9 +127,15 @@ function main() {
   }
   console.log("");
 
-  // ── 3. Reporte ────────────────────────────────────────────────────────────
+  // ── 3. Reporte + estado + commit (solo si hay trabajo real o avanza el SHA) ──
   const hasPending = copyResults.some((r) => r.action === "pending" || r.action === "copied");
-  if (mode === "apply" || reviewEntries.length > 0 || hasPending) {
+  const shaChanged = Boolean(srcSha) && srcSha !== lastSha;
+  // Idempotencia: sin copias pendientes, sin review y sin SHA nuevo → nada que
+  // reportar ni commitear (si no, synced_at reescrito = un commit por apply).
+  const nothingToDo = reviewEntries.length === 0 && !hasPending && !(mode === "apply" && shaChanged);
+  if (nothingToDo) {
+    console.log("📄 Sin cambios pendientes — no se genera reporte.");
+  } else {
     const dateDir = new Date().toISOString().split("T")[0];
     const reportDir = path.join(SYNC_ARTIFACTS_DIR, dateDir);
     fs.mkdirSync(reportDir, { recursive: true });
@@ -172,8 +178,6 @@ function main() {
         else console.error(`⚠️  git commit falló: ${msg}`);
       }
     }
-  } else {
-    console.log("📄 Sin cambios pendientes — no se genera reporte.");
   }
 
   if (mode === "dry-run") {
