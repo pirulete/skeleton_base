@@ -70,6 +70,22 @@ describe("manifest del repo real", () => {
     expect(manifest.copy).toContain(".agents/templates/evidence-manifest.template.json");
     expect(manifest.review).toContain("harness-manifest.json");
     expect(manifest.review).toContain("tests/unit/agents-docs.test.ts");
+    // artefactos locales de opencode: ni copy ni review (git los ignora por diseño)
+    expect(manifest.never).toContain(".opencode/package.json");
+    expect(manifest.never).toContain(".opencode/.gitignore");
+  });
+
+  it("todas las entradas copy/review están trackeadas en git (propagables vía commit)", () => {
+    // Regla del manifest: lo que no está en el índice no puede viajar en el commit
+    // del sync → el primer apply de un clon fallaría en git add (bug 2026-11-08).
+    const ls = execSync("git ls-files", { cwd: ROOT, encoding: "utf-8" }).split("\n").filter(Boolean);
+    const tracked = new Set(ls);
+    const untrackedFiles = [...manifest.copy, ...manifest.review]
+      .filter((e) => !e.endsWith("/") && !tracked.has(e));
+    const emptyDirs = [...manifest.copy, ...manifest.review]
+      .filter((e) => e.endsWith("/") && !ls.some((f) => f.startsWith(e)));
+    expect(untrackedFiles).toEqual([]);
+    expect(emptyDirs).toEqual([]);
   });
 });
 

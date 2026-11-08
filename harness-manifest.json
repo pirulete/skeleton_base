@@ -6,7 +6,8 @@
     "review: NUNCA se copian — el CLI genera un reporte con el diff del SRC desde la última sync para portar a mano (preserva whitelabel).",
     "never: propios de cada proyecto — ni se copian ni se reportan.",
     "Entradas con '/' final = directorio recursivo (solo archivos nuevos/existentes en SRC; nunca se borra nada del destino).",
-    "Este archivo es 'review' para todas las direcciones: ambos lados pueden editarlo y el diff va al reporte."
+    "Este archivo es 'review' para todas las direcciones: ambos lados pueden editarlo y el diff va al reporte.",
+    "Regla: toda entrada copy/review DEBE estar trackeada en git (la sincroniza también el commit) — el unit test la verifica. .opencode/package.json y .opencode/.gitignore son locales de opencode (ignorados por diseño) → never."
   ],
   "copy": [
     ".gitignore",
@@ -56,8 +57,6 @@
     "lib/policy/",
     ".opencode/agents/qa-fix.md",
     ".opencode/agents/architect-fix.md",
-    ".opencode/package.json",
-    ".opencode/.gitignore",
     ".agents/templates/task-worksheet.md",
     ".agents/templates/evidence-manifest.template.json"
   ],
@@ -131,6 +130,8 @@
     ".agents/workflows/admin-release.md",
     ".agents/workflows/auth-release.md",
     ".agents/workflows/student-release.md",
+    ".opencode/.gitignore",
+    ".opencode/package.json",
     ".opencode/commands/admin-release.md",
     ".opencode/commands/auth-release.md",
     ".opencode/commands/student-release.md",
