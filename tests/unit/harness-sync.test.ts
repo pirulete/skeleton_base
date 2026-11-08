@@ -54,7 +54,7 @@ describe("manifest del repo real", () => {
         expect(typeof entry).toBe("string");
       }
     }
-    const overlap = manifest.copy.filter((x) => manifest.review.includes(x));
+    const overlap = manifest.copy.filter((x: string) => manifest.review.includes(x));
     expect(overlap).toEqual([]);
   });
 
