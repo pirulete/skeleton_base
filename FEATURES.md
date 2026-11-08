@@ -1,5 +1,42 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Harness: Task Size Classify (ODD) + madurez REST (RMM) en los agentes — 2026-11-08
+
+> status: released
+> release: v0.2
+> date: 2026-11-08
+> change_id: 2026-11-08-task-size-rmm
+> module: infra
+> tags: [harness, agents, process, docs, tests]
+
+### Problema
+
+El pipeline de `/ship-feature` era binario: pipeline completo de 7 agentes con artefactos obligatorios (spec → design → db → auth → implementación → ponytail → qa + evidence-manifest + loop-metrics) o nada. Los cambios menores pagaban la misma burocracia — el mismo problema que Gentle-AI v4 resuelve reemplazando el SDD de 8 fases por ODD. Además, el contract-first no declaraba nivel de madurez REST: el API vive de facto en Richardson L2 y nada documentaba cuándo correspondería L3 (HATEOAS), dejando la puerta abierta a sobreingeniería hipermmedia o a endpoints en L0/L1 sin criterio.
+
+### Solución Implementada
+
+- **Task Size — Classify (estilo ODD)**: nueva sección en `AGENTS.md` con tiers XS/S/M-L (criterio = impacto en contratos/DB/auth/UI, no líneas ni archivos), tabla de proceso y artefactos por tier, escalada automática a M/L si aparece DB/auth/contrato existente roto, override `--size xs|s|m` y principio "solo preguntar ante decisiones de producto genuinamente abiertas". Nota de que `/fix-problems` mantiene su escala S/M/L propia de severidad del triage.
+- **`/ship-feature` con Classify**: paso 0.6 antes del @pm (imprime `📐 Task Size` antes del primer write), ramas XS/S/M-L, loop-metrics `--record` en XS, prompt + Quality Gate 2 del @architect con nivel RMM, y Artifact Completeness Validator condicional por tier (XS: 2 artefactos; S: +5; M/L: lista completa).
+- **RMM en @architect**: declarar por grupo de API en technical-design.md el nivel Richardson — **nivel 2 mínimo** (recursos + verbos + códigos de estado + errores estructurados), **nivel 3 (HATEOAS) solo con autodescubrimiento declarado** (API pública a terceros, cliente genérico, evolución sin breaking changes) + Do not YAGNI. El Quality Gate 2 lo exige.
+- **Convención documentada**: sección `## Contratos API — Richardson Maturity Model (RMM)` en `ARCHITECTURE.md` con tabla L0–L3 y estado real (L2, sin hipermmedia).
+- **Template de cierre**: creado `.agents/templates/evidence-manifest.template.json` — referenciado en 4 lugares de la documentación pero inexistente; documenta completionClaim derivado (typecheck/unit_tests/build/secrets/migrations_check en pass; HIGH exige escalation-report.md).
+- **Workflows Condicionales completadas**: la tabla lista los 6 comandos y aclara que la fuente ejecutable es `.opencode/commands/` (`.agents/workflows/` = espejo resumido).
+- **Drift guard**: `tests/unit/agents-docs.test.ts` (9 tests) protege la paridad byte a byte AGENTS.md ↔ .agents/agents.md y la presencia de secciones Task Size/RMM y pasos Classify en ambos workflows.
+
+### Archivos Modificados
+
+- Editados: `AGENTS.md`, `.agents/agents.md` (espejo byte a byte), `.opencode/commands/ship-feature.md`, `.agents/workflows/ship-feature.md`, `.opencode/agents/architect.md`, `ARCHITECTURE.md`, `.gitignore`
+- Nuevos: `tests/unit/agents-docs.test.ts`, `.agents/templates/evidence-manifest.template.json`
+
+### Tests
+
+- Unit: `tests/unit/agents-docs.test.ts` (9 tests: paridad byte AGENTS.md ↔ mirror, secciones Task Size/RMM, pasos Classify en ambos workflows, regla RMM en el agente @architect y en ARCHITECTURE.md).
+- Verificación: `npx tsc --noEmit` 0 errores · `pnpm run test:unit` verde (1176 passed / 0 failed) · `validate-harness --docs --features` PASS · run completo `--all` posterior al cambio.
+
+### Pendientes
+
+- Ninguno bloqueante. Los artifacts de este change_id viven en `production_artifacts/2026-11-08-task-size-rmm/` (gitignored por convención del repo).
+
 ## ✨ Fase R — Rúbricas y evaluaciones versionadas + export PDF con branding — 2026-11-02
 
 > status: released

@@ -27,15 +27,38 @@ Stack oficial: Next.js App Router + TypeScript + Auth.js + NeonDB + Drizzle ORM 
 - **Verificar columnas después de cada migración en DB:** tras ejecutar `db:migrate`, verificar con `SELECT column_name FROM information_schema.columns WHERE table_name = 'X' AND column_name = 'Y'` — el migrador puede reportar "exitoso" aunque el SQL no se ejecutó.
 - **Nunca sobrescribir `.env.local`** — siempre usar Edit tool para agregar/modificar variables individuales. Si se necesita recrear, primero leer el contenido actual y preservar las variables existentes.
 - **Tareas interrumpibles:** usar `.agents/templates/task-worksheet.md` para registrar qué se hizo y qué queda en tareas que pueden retomarse en otra sesión.
+- **Solo preguntar ante decisiones de producto genuinamente abiertas.** La ambigüedad técnica se resuelve explorando el código, no preguntando al usuario.
 
 ### Workflows Condicionales
-Cuando el usuario incluya un comando de workflow en su prompt, ejecutar la secuencia de agentes definida en `.agents/workflows/`. Si NO se incluye un comando de workflow, responder directamente sin pasar por el workflow.
+Cuando el usuario incluya un comando de workflow en su prompt, ejecutar la secuencia definida en `.opencode/commands/<name>.md` (fuente de verdad ejecutable; `.agents/workflows/` mantiene el espejo resumido de los workflows principales). Si NO se incluye un comando de workflow, responder directamente sin pasar por el workflow.
 
-| Comando | Workflow | Descripción |
-|---------|----------|-------------|
-| `/ship-feature <idea>` | `ship-feature.md` | Feature end-to-end desde spec hasta release report |
+| Comando | Descripción |
+|---------|-------------|
+| `/ship-feature <idea> [--size xs\|s\|m]` | Feature end-to-end desde spec hasta release report (clasifica Task Size salvo override) |
+| `/fix-problems <alcance>` | Triage de errores → causa raíz → fix mínimo y validación (escala S/M/L propia de severidad, ver Task Size) |
+| `/fix-failing-test <test>` | Corrige un test roto con el cambio mínimo y valida regresión acotada |
+| `/validate` | Validación completa del proyecto vía @qa-validator (gate checklist) |
+| `/ponytail-review <path>` | Revisión de sobreingeniería con la Escalera Ponytail (independiente o pre-qa-release) |
+| `/design <idea>` | UX/UI de idea a mockup navegable con alternativas y tradeoffs |
 
 Cada workflow debe generar sus artifacts en `production_artifacts/YYYY-MM-DD-short-slug/` siguiendo las reglas de versioning definidas.
+
+### Task Size — Classify (pipeline proporcional)
+
+Antes de escribir artefactos o código, el orquestador clasifica la solicitud por **Task Size** (impacto real, no líneas ni archivos) e imprime `📐 Task Size: <tier>` antes del primer write:
+
+| Tier | Criterio de entrada | Proceso | Artefactos |
+|------|---------------------|---------|------------|
+| **XS** | Sin tocar contratos API, sin DB, sin auth/RBAC, sin UI pública; ≤2 archivos | Directo: implementar → tests obligatorios → `typecheck + lint + unit` | `test-matrix.md` + entrada en `FEATURES.md` |
+| **S** | 1 endpoint nuevo **o** UI aislada; **sin** migración ni cambios a contratos existentes | `@pm` (spec corto, AC ≥3) → implementación con verificación de contrato inline → `@ponytail-reviewer` → gates core (+`api` si endpoint, +`e2e` si UI) | + `feature-spec.md`, `app-notes.md`, `release-report.md` (lite) |
+| **M/L** | Cualquier toque de DB, auth/RBAC, contratos existentes o >5 archivos | Pipeline `/ship-feature` completo | Completo + evidence-manifest + loop-metrics `--start/--finish` |
+
+Reglas:
+- **Escalada automática:** si durante un XS/S aparece un toque de DB, auth/RBAC o un contrato existente roto → subir a M/L y notificarlo (1 línea).
+- **Override explícito:** el usuario puede forzar el tier con `--size xs|s|m` en el comando.
+- El flujo "sin comando de workflow → respuesta directa" (Workflows Condicionales) se mantiene como protocolo ligero always-on.
+- XS no exime de tests ni de gates core; solo elimina round-trips de agentes y artefactos de spec/design.
+- **Escala de fix workflows:** `/fix-problems` usa su propia escala S/M/L por severidad del triage (S = sin @architect-fix ni @qa-release; M = con repair-plan; L = pipeline completo) — no confundir con los tiers XS/S/M-L de features. En fix, el re-triage (`iteracion_global > 0`) escala a M mínimo.
 
 ### Artifact Versioning Rules
 - Nunca escribir artifacts directamente en la raíz de production_artifacts/.
@@ -75,6 +98,7 @@ Do:
 - definir impacto en app/, components/, hooks/, lib/, auth y DB
 - decidir si la feature afecta auth, dashboard, admin o sitio público
 - proponer contratos API con estándar contract first
+- **declarar en el technical design el nivel RMM (Richardson Maturity Model) por grupo de API: nivel 2 mínimo (recursos + verbos HTTP correctos + códigos de estado + errores estructurados); nivel 3 (HATEOAS/hipermedia) solo cuando el cliente necesite autodescubrimiento (API pública para terceros, clientes genéricos que descubren recursos, evolución sin breaking changes)**
 - proponer cambios de esquema y guards
 - decidir qué agentes técnicos intervienen y en qué orden
 - asegurar la retrocompatibilidad de las APIs
@@ -85,6 +109,7 @@ Do:
 Do not:
 - empezar implementación de UI final
 - saltarse seguridad si toca sesión, RBAC, reset o auditoría
+- **implementar nivel 3 (HATEOAS) sin necesidad de autodescubrimiento declarada (YAGNI)**
 
 Deliverables:
 - en production_artifacts regla de versioning technical-design.md
@@ -345,7 +370,7 @@ Cada workflow tiene gates de validación entre subagentes. El orquestador valida
 | Artifact | Criterios mínimos |
 |----------|------------------|
 | `feature-spec.md` | Problema definido, objetivo claro, alcance delimitado, acceptance criteria (mínimo 3), edge cases, out-of-scope explícito |
-| `technical-design.md` | Lista de archivos a tocar, impacto en auth/db/ui/tests, contratos API definidos, agentes requeridos identificados |
+| `technical-design.md` | Lista de archivos a tocar, impacto en auth/db/ui/tests, contratos API definidos, **nivel RMM declarado por grupo de API (default L2; L3 solo con autodescubrimiento)**, agentes requeridos identificados |
 | `repair-plan.md` | Causa raíz identificada por grupo, clasificación (local/contrato/sistémico), orden de ejecución, perfil asignado |
 | `problems-triage.md` | Errores agrupados por tipo, archivos afectados listados, fix mínimo propuesto por grupo, clasificación de riesgo |
 | `test-matrix.md` | Error exacto documentado, stack trace incluido, comportamiento esperado definido, clasificación bug real vs test desactualizado |

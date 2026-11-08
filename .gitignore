@@ -28,6 +28,10 @@ coverage/
 # development artifacts
 production_artifacts/
 
+# OS / leftovers locales (nunca se commitean)
+.DS_Store
+padel-evaluation/
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

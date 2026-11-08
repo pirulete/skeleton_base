@@ -301,6 +301,19 @@ Mecanismo opcional (Q16 / `--domain-block <name>`) para agregar **domain blocks*
 - Todo endpoint admin requiere guard server-side + auditoría en mutaciones.
 - `lib/auth/protected-routes.ts` documenta el guard y estados permitidos por endpoint (referencia, no middleware automático).
 
+## Contratos API — Richardson Maturity Model (RMM)
+
+Los contratos API se diseñan **contract first** (`@architect` los define en `technical-design.md` antes de implementar y se documentan en `lib/api-docs/spec.ts`). El nivel de madurez REST objetivo se declara **por grupo de API** en el technical design:
+
+| Nivel | Descripción | Estado en este proyecto |
+|-------|-------------|-------------------------|
+| **L0** | Un solo endpoint, todo en un "swamp of POX" (XML/JSON sin estructura) | No aplica |
+| **L1** | Recursos identificados por URLs | No aplica |
+| **L2** (default) | Recursos + verbos HTTP correctos + códigos de estado + errores estructurados `{error: CODE}` | **Nivel actual de todo el API** (p. ej. `GET/POST/PATCH/DELETE /api/admin/users`, 401/403/404/409) |
+| **L3** | L2 + hipermedia/HATEOAS (links de descubrimiento en respuestas) | No implementado; solo bajo justificación explícita |
+
+**Regla:** L2 es el **mínimo obligatorio**. L3 (HATEOAS) solo cuando el cliente necesite **autodescubrimiento**: API pública para terceros, clientes genéricos que descubren recursos sin conocer el contrato, o evolución sin breaking changes. Sin esa necesidad, no implementar L3 (YAGNI) — el `@architect` lo declara en `technical-design.md` y el Quality Gate 2 lo verifica.
+
 ## Pruebas y Calidad
 
 | Tipo | Ubicación | Comando |

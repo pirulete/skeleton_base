@@ -22,6 +22,14 @@ After completion:
 - Crear directorio `production_artifacts/YYYY-MM-DD-short-slug/` (con sufijo -v2, -v3 si ya existe)
 - Inicializar contadores: `iteracion_grupo = 0`, `iteracion_global = 0`
 
+## 0.5 Classify — Task Size (proporcionalidad, estilo ODD)
+
+- Clasificar la idea como **XS / S / M-L** según la tabla Task Size de AGENTS.md (override `--size xs|s|m`) e imprimir `📐 Task Size: <tier>` antes del primer write
+- XS → omitir pasos 1–4; implementar directo + ponytail + gates core (solo `test-matrix.md` + FEATURES.md)
+- S → @pm spec corto (sin release-scope); @architect solo si toca API/DB/auth; ponytail; qa-lite
+- M/L → pipeline completo
+- Escalada automática a M/L si aparece DB/auth/contrato existente roto
+
 ## 1. @pm
 
 - leer <idea>
@@ -36,7 +44,8 @@ After completion:
 - leer feature-spec.md
 - generar production_artifacts definidos
 - definir: archivos probables a tocar, impacto en auth/db/ui/tests, si requiere @db-engineer, si requiere @auth-security, si corresponde @app-engineer o @admin-engineer
-- Quality Gate: design debe tener lista de archivos, impacto, contratos API
+- **declarar nivel RMM por grupo de API en technical-design.md: nivel 2 mínimo; nivel 3 (HATEOAS) solo con autodescubrimiento (API pública a terceros, cliente genérico, evolución sin breaking changes)**
+- Quality Gate: design debe tener lista de archivos, impacto, contratos API, **nivel RMM declarado**
 
 ## 3. @db-engineer
 

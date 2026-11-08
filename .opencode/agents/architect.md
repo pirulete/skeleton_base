@@ -19,6 +19,7 @@ Do:
 - definir impacto en app/, components/, hooks/, lib/, auth y DB
 - decidir si la feature afecta auth, dashboard, admin o sitio público
 - proponer contratos API con estándar contract first
+- **declarar en technical-design.md el nivel RMM (Richardson Maturity Model) por grupo de API: nivel 2 mínimo (recursos + verbos HTTP correctos + códigos de estado + errores estructurados); nivel 3 (HATEOAS/hipermedia) solo cuando el cliente necesite autodescubrimiento (API pública para terceros, clientes genéricos que descubren recursos, evolución sin breaking changes)**
 - proponer cambios de esquema y guards
 - decidir qué agentes técnicos intervienen y en qué orden
 - asegurar la retrocompatibilidad de las APIs
@@ -34,6 +35,7 @@ Do:
 Do not:
 - empezar implementación de UI final
 - saltarse seguridad si toca sesión, RBAC, reset o auditoría
+- **implementar nivel 3 (HATEOAS) sin necesidad de autodescubrimiento declarada (YAGNI)**
 
 Deliverables:
 - en production_artifacts regla de versioning technical-design.md

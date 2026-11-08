@@ -4,19 +4,21 @@ template: |
   Ejecuta el workflow ship-feature para la siguiente idea: {ARGUMENTS}
 
   Sigue esta secuencia:
-  1. @pm: crear feature-spec.md + release-scope.md
-  2. @architect: crear technical-design.md + change-map.md
+  0. Classify (Task Size): clasificar la idea como XS, S o M/L según AGENTS.md (override con --size)
+  1. @pm: crear feature-spec.md + release-scope.md (XS: omitir; S: spec corto sin release-scope)
+  2. @architect: crear technical-design.md + change-map.md con nivel RMM declarado (default L2; L3 solo con autodescubrimiento) (XS/S sin API/DB/auth: omitir)
   3. @db-engineer: intervenir solo si hay cambios de schema
   4. @auth-security: intervenir si hay impacto en auth
   5. @app-engineer o @admin-engineer: implementar
-  6. @qa-release: validar acceptance criteria y generar release-report.md
+  6. @qa-release: validar acceptance criteria y generar release-report.md (lite en S/XS)
 
-  Todos los artifacts van en production_artifacts/YYYY-MM-DD-short-slug/
+  Todos los artifacts van en production_artifacts/YYYY-MM-DD-short-slug/ (lista condicional por tier)
 
   Reglas:
   - nunca asumir que una ruta privada admite ACTIVE si no fue definido explícitamente
   - toda acción admin debe auditarse
   - todo cambio sensible debe listar impacto en tests
+  - escalada automática a M/L si aparece DB/auth/contrato existente roto
   - iteration counter: 3 por grupo, 5 globales, luego escalamiento
 ---
 
@@ -57,7 +59,34 @@ Si status = "pass" o "none":
 
 **Gate de bloqueo:** Si `.validation/status.json.status === "fail"`, el workflow se detiene inmediatamente.
 
+## 0.6 Classify — Task Size (proporcionalidad, estilo ODD)
+
+Antes de crear artefactos o escribir código, clasificar la idea según la tabla **Task Size — Classify** de AGENTS.md:
+
+**Criterios (impacto real, no líneas ni archivos):**
+- **XS** — sin tocar contratos API, sin DB, sin auth/RBAC, sin UI pública; ≤2 archivos.
+- **S** — 1 endpoint nuevo **o** UI aislada; sin migración ni cambios a contratos existentes.
+- **M/L** — cualquier toque de DB, auth/RBAC, contratos existentes o >5 archivos.
+
+**Override:** si el usuario incluyó `--size xs|s|m` en el comando, ese tier gana (anotarlo en la salida).
+
+**Imprimir antes del primer write:**
+```
+📐 Task Size: <tier> — <justificación en 1 línea>
+```
+
+**Ramas:**
+- **XS** → saltar pasos 1, 1.5, 2, 3 y 4. Implementar directo (paso 5, sin cross-agent review) → 5.5 ponytail → paso 6 en modo lite (solo `test-matrix.md` + entrada `FEATURES.md`) → gates core (`typecheck + lint + unit`).
+- **S** → paso 1 con spec corto (`feature-spec.md` solo, AC ≥3, sin `release-scope.md`); paso 2 solo si toca API/DB/auth (si no, verificación de contrato inline por el orquestador); omitir cross-agent review; paso 5.5 ponytail; paso 6 lite (+`release-report.md`); gates core (+`api` si endpoint, +`e2e` si UI).
+- **M/L** → pipeline completo actual, sin cambios.
+
+**Escalada automática:** si durante un XS/S aparece un toque de DB, auth/RBAC o un contrato existente roto → subir a M/L, imprimir `📈 Escalado a M/L: <motivo>` y continuar con el pipeline completo.
+
+**Loop metrics:** XS → `node scripts/loop-metrics.js --record <change_id> ...` al cerrar (sin timer abierto); S/M → `--start` / `--finish` como hasta ahora.
+
 ## 1. @pm — Especificación
+
+> **Si tier XS → omitir este paso. Si tier S → generar solo `feature-spec.md` (corto, AC ≥3) y omitir `release-scope.md`.**
 
 Invoca:
 ```
@@ -117,6 +146,8 @@ El architect recibirá design-exploration.md como referencia visual adicional.
 
 ## 2. @architect — Diseño técnico
 
+> **Si tier XS → omitir este paso. Si tier S y NO toca API/DB/auth → omitir (el orquestador hace verificación de contrato inline: request/response Zod + entrada futura en `lib/api-docs/spec.ts`).**
+
 Con la spec validada, invoca:
 ```
 task(description="Diseño técnico", subagent_type="architect", prompt="
@@ -130,6 +161,7 @@ task(description="Diseño técnico", subagent_type="architect", prompt="
   - Si requiere intervención de @auth-security (roles, guards, sesiones).
   - Si corresponde @app-engineer o @admin-engineer.
   - Contratos API con estándar contract-first.
+  - Nivel RMM (Richardson Maturity Model) por grupo de API: nivel 2 mínimo; nivel 3 (HATEOAS) solo si el cliente necesita autodescubrimiento (API pública a terceros, cliente genérico, evolución sin breaking changes).
   - Verifica que las nuevas variables de entorno estén documentadas en .env.example.
   Genera production_artifacts/YYYY-MM-DD-short-slug/technical-design.md
   Genera production_artifacts/YYYY-MM-DD-short-slug/change-map.md
@@ -140,6 +172,7 @@ task(description="Diseño técnico", subagent_type="architect", prompt="
 - [ ] Lista de archivos a tocar
 - [ ] Impacto en auth/db/ui/tests
 - [ ] Contratos API definidos
+- [ ] Nivel RMM declarado por grupo de API (default L2; L3 solo con autodescubrimiento)
 - [ ] Agentes requeridos identificados
 
 Si NO pasa el gate → devolver a @architect con feedback específico.
@@ -276,6 +309,8 @@ Los mockups son prototipos efímeros. Una vez que la feature está en producció
 
 ## 6. @qa-release — Validación final
 
+> **Modo lite (tier S/XS):** validar acceptance criteria + `test-matrix.md` + `release-report.md` (S) o solo `test-matrix.md` (XS). Los gates core corren igual: la licencia es en artefactos, no en calidad.
+
 Invoca:
 ```
 task(description="Validación release", subagent_type="qa-release", prompt="
@@ -291,8 +326,21 @@ task(description="Validación release", subagent_type="qa-release", prompt="
 ")
 ```
 
-**Artifact Completeness Validator:**
-Verificar que existen todos los deliverables esperados:
+**Artifact Completeness Validator (lista condicional por tier):**
+
+**Tier XS:**
+- [ ] test-matrix.md
+- [ ] entrada en FEATURES.md
+- [ ] 91-gate-results.json / 90-metrics.json (si corrió @qa-validator)
+
+**Tier S (adicional a XS):**
+- [ ] feature-spec.md
+- [ ] technical-design.md / change-map.md (si tocó API/DB/auth)
+- [ ] app-notes.md / admin-notes.md
+- [ ] ponytail-review-report.md
+- [ ] release-report.md
+
+**Tier M/L (lista completa):**
 - [ ] feature-spec.md
 - [ ] release-scope.md
 - [ ] ui-kit-audit.md (si aplicó @ui-designer)
@@ -372,6 +420,8 @@ task(description="Post-flight validation gate", subagent_type="qa-validator", pr
 - **todo cambio de código debe incluir unit tests (Jest) en `tests/unit/` y API tests (Playwright) en `tests/api/`**
 - **no se acepta merge sin tests para lógica de negocio, validaciones, guards o endpoints**
 - todos los artifacts van en production_artifacts/YYYY-MM-DD-short-slug/ siguiendo la regla de versioning
+- **clasificar Task Size (XS/S/M) antes del primer write y escalar a M/L si aparece DB/auth/contrato existente roto**
+- **solo preguntar ante decisiones de producto genuinamente abiertas; la ambigüedad técnica se resuelve explorando**
 
 ## Iteration Limits
 

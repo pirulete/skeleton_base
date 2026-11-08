@@ -1,0 +1,25 @@
+{
+  "_instructions": [
+    "Plantilla de evidence-manifest.json — copiar a production_artifacts/<change_id>/evidence-manifest.json en el Post-Flight de cada workflow (ship-feature, fix-problems). Plantilla referenciada en AGENTS.md (Documentation Rules) y en los workflows.",
+    "completionClaim NO se setea a mano: derivarlo de .validation/evidence.json (deriveCompletionClaimFromRun en lib/modules/harness/evidence.js) — typecheck, unit_tests, build, secrets y migrations_check deben estar en 'pass'.",
+    "Si riskLevel es HIGH, completionClaim exige escalation-report.md en el mismo directorio.",
+    "gatesRun: copiar el objeto gatesRun completo de .validation/evidence.json del run que validó el cambio (misma forma por gate: status/command/exitCode/durationMs/testCount/testDelta; los checks sin comando van con command y exitCode en null).",
+    "sha = git rev-parse HEAD del run; timestamp en ISO-8601 UTC; verdict: ship | hold | escalate."
+  ],
+  "change_id": "YYYY-MM-DD-short-slug",
+  "change_class": "feature | fix | process",
+  "timestamp": "YYYY-MM-DDTHH:MM:SS.sssZ",
+  "sha": "<git sha del run de validación>",
+  "env": "local | ci",
+  "riskLevel": "LOW | MEDIUM | HIGH",
+  "most_sensitive_file": null,
+  "completionClaim": false,
+  "verdict": "ship | hold | escalate",
+  "summary": "<qué cambió, por qué y resultado de gates en una línea densa>",
+  "gatesRun": {
+    "typecheck": { "status": "pass|fail|not-run", "command": "npx tsc --noEmit", "exitCode": 0, "durationMs": 0, "testCount": null, "testDelta": null },
+    "lint": { "status": "pass|fail|not-run", "command": "pnpm run lint", "exitCode": 0, "durationMs": 0, "testCount": null, "testDelta": null },
+    "unit_tests": { "status": "pass|fail|not-run", "command": "bash -c 'set -o pipefail; pnpm run test:unit 2>&1 | tail -40'", "exitCode": 0, "durationMs": 0, "testCount": 0, "testDelta": 0 },
+    "_resto": "copiar los gates restantes de .validation/evidence.json > gatesRun: api_tests, e2e_tests, build, secrets, sast, api_integration, code_review, audit_deps, env_vars, features_check, migrations_check, snapshot_check, docs_check, artifact_completeness, security_check, file_size, evidence_check, risk_policy, coverage_check, loop_metrics"
+  }
+}
