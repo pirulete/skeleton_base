@@ -45,7 +45,9 @@ El skeleton solo tenía **restos dormidos** de mutation testing heredados de Str
 
 ### Pendientes
 
-- Ninguno bloqueante. Opcional: subir `risk-rules.js` (88.10%) y `sitemap-builder.ts` (91.38%) hacia 95%+ con casos por patrón restante.## ✨ Dependencias: actualización dentro de ranges para cerrar lote de CVEs — 2026-11-08
+- Ninguno bloqueante. Opcional: subir `risk-rules.js` (88.10%) y `sitemap-builder.ts` (91.38%) hacia 95%+ con casos por patrón restante.
+
+## ✨ Dependencias: actualización dentro de ranges para cerrar lote de CVEs — 2026-11-08
 
 > status: released
 > release: v0.2
