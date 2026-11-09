@@ -29,6 +29,10 @@ yarn-error.log*
 # development artifacts
 production_artifacts/
 
+# mutation testing (Stryker)
+.stryker-tmp/
+reports/
+
 # OS / leftovers locales (nunca se commitean)
 .DS_Store
 padel-evaluation/
