@@ -20,6 +20,7 @@ El skeleton solo tenía **restos dormidos** de mutation testing heredados de Str
 - **`jest.stryker.config.js`**: hereda `jest.config.js` (ts-jest, moduleNameMapper, resolver/transform ESM de @react-pdf) y apaga coverage + sube `testTimeout`.
 - **Gate `mutation`** en `gates.js`: severity **warning** (no bloqueante), timeout 1h, flag `--mutation`. **Opt-in**: `parseArgs` lo excluye de `--all` (un `--all` con Stryker costaría +1h); el **auto-trigger** ahora corre **antes** del loop de ejecución cuando `risk_policy` = HIGH (fix del bloque muerto heredado: estaba después del loop → nunca ejecutaba y ensuciaba la evidencia con un fantasma en `gatesRun`).
 - **Propagación a nuevos proyectos**: `stryker.conf.mjs` y `jest.stryker.config.js` en `harness-manifest.json` (`copy`) → viajan en todo clon/merge desde el template.
+- **CI (2026-11-09)**: paso **"Mutation testing (HIGH-risk diffs)"** en `ci.yml` — clasifica el diff `origin/main...HEAD` con las mismas reglas `lib/policy/risk-rules` y corre `pnpm run test:mutation` **solo si es HIGH** (bloqueante si score < `low: 60`; el resto de runs lo omiten en ~0s). Requiere `fetch-depth: 0` en el checkout (sin historia, `origin/main...HEAD` falla en silencio → LOW siempre). En local el gate `--mutation` sigue siendo warning + opt-in; **en CI un diff HIGH exige el piso de calidad**.
 - **Anti-regresión**: `tests/unit/mutation-setup.test.ts` (9 tests: gate warning+timeout+flag, configs, scope solo `lib/` con archivos existentes, deps, script, gitignore, manifest).
 
 ### Archivos Modificados
@@ -39,13 +40,14 @@ El skeleton solo tenía **restos dormidos** de mutation testing heredados de Str
 | 1º (setup recién portado) | **75.10%** | `risk-rules.js` = **0%** (cero tests), `password.ts` 68.18% |
 | 2º (+ tests dirigidos) | **93.68%** | risk-rules 0→88.10%, password 68→90.91% |
 | 3º (+ triplet/csv-bulk) | **95.26%** | **password 100%**, role-utils 100%, score 100%, post-login 94.59%, sitemap 91.38%, risk-rules 88.10% — 240 killed / 1 timeout / 12 survived / 0 errors, 1m43s |
+| 4º (edges risk/sitemap + CI) | **98.41%** | **sitemap-builder 100%**, **risk-rules 95.24%** (export de `normalizePath` + anclas `$`), password/role-utils/score 100% — 248 killed / 4 sobrevivientes no-observables / 1 error de runtime |
 
 - **Bugs reales encontrados por la calibración**: (1) el gate heredado usaba `--config` que **no existe en Stryker v10** (argumento posicional) — el run fallaba y el pipe sin `pipefail` lo ocultaba como falso pass → corregido en gate + script + test anti-regresión; (2) faltaba `plugins: ["@stryker-mutator/jest-runner"]` (sin él: "Cannot find TestRunner plugin jest"); (3) `risk-rules.js` (matriz de riesgo del harness) no tenía NINGÚN test.
 - Los 12 sobrevivientes restantes son mutantes no-observables (defaults de string, literales de log, regex sin caso discriminante) — documentados, aceptados sobre el umbral `high: 80`.
 
 ### Pendientes
 
-- Ninguno bloqueante. Opcional: subir `risk-rules.js` (88.10%) y `sitemap-builder.ts` (91.38%) hacia 95%+ con casos por patrón restante.
+- Ninguno de los dos objetivos originales: `risk-rules.js` **95.24%** ✓ y `sitemap-builder.ts` **100%** ✓ (objetivo: 95%+ ambos) y **gate `--mutation` en CI para diffs HIGH** ✓ (paso en `ci.yml`, bloqueante en HIGH). Quedan 4 sobrevivientes no-observables (2 en risk-rules: literals benignos de Stryker; 2 en post-login).
 
 ## ✨ Dependencias: actualización dentro de ranges para cerrar lote de CVEs — 2026-11-08
 

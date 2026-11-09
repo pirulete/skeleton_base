@@ -17,6 +17,11 @@ jobs:
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Historia completa: los gates basados en diff (risk_policy y el paso
+          # mutation de riesgo HIGH) usan origin/main...HEAD — con depth 1 no
+          # existe merge-base, el diff falla en silencio y el riesgo queda LOW.
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
         with:
@@ -44,6 +49,22 @@ jobs:
 
       - name: Unit Tests
         run: node scripts/validate-harness.js --tests
+
+      # Mutation testing (Stryker) SOLO en diffs de riesgo HIGH (mismo criterio
+      # que el auto-trigger del harness, misma semántica origin/main...HEAD).
+      # Localmente el gate --mutation es warning + opt-in; en CI un diff HIGH
+      # exige el piso de calidad: si el score cae bajo low:60, stryker sale
+      # con != 0 y el paso bloquea. Corre en ~2-6 min (scope de 6 archivos).
+      - name: Mutation testing (HIGH-risk diffs)
+        run: |
+          RISK=$(node -e "const r=require('./lib/policy/risk-rules');const{execSync}=require('child_process');let files=[];try{files=execSync('git diff --name-only origin/main...HEAD',{encoding:'utf8',stdio:['pipe','pipe','pipe']}).trim().split('\n').filter(Boolean);}catch{};console.log(r.getMaxRisk(files).risk);")
+          echo "Riesgo del diff (origin/main...HEAD): $RISK"
+          if [ "$RISK" = "HIGH" ]; then
+            echo "⚡ HIGH risk — corriendo mutation testing (Stryker)"
+            pnpm run test:mutation
+          else
+            echo "⏭️  Sin HIGH en el diff — mutation testing omitido"
+          fi
 
       - name: Secrets (gitleaks)
         run: node scripts/validate-harness.js --secrets

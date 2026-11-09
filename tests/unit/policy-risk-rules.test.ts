@@ -7,7 +7,7 @@
  * nivel) y los invariantes de orden de las constantes.
  * @jest-environment node
  */
-import { getFileRisk, getMaxRisk, RISK_LEVELS, RISK_RULES } from "@/lib/policy/risk-rules";
+import { getFileRisk, getMaxRisk, RISK_LEVELS, RISK_RULES, normalizePath } from "@/lib/policy/risk-rules";
 
 describe("RISK_LEVELS / RISK_RULES (invariantes de orden)", () => {
   it("RISK_LEVELS en orden ascendente LOW→MEDIUM→HIGH (getMaxRisk usa indexOf)", () => {
@@ -159,5 +159,32 @@ describe("getMaxRisk — agregación", () => {
     const r = getMaxRisk(["app/api/admin/users/route.ts", "auth.ts"]);
     expect(r.risk).toBe("HIGH");
     expect(typeof r.most_sensitive_file).toBe("string");
+  });
+});
+
+describe("normalizePath (exportado — comportamiento directo)", () => {
+  it("valores falsos → cadena vacía (mutante del fallback `|| \"\"`)", () => {
+    expect(normalizePath("")).toBe("");
+    expect(normalizePath(null as unknown as string)).toBe("");
+    expect(normalizePath(undefined as unknown as string)).toBe("");
+    expect(normalizePath(0 as unknown as string)).toBe("");
+  });
+
+  it("backslashes → '/' y mayúsculas → minúsculas", () => {
+    expect(normalizePath("Lib\\Auth\\Role-Utils.TS")).toBe("lib/auth/role-utils.ts");
+  });
+});
+
+describe("anclas de regex de las reglas HIGH (mutantes sin $)", () => {
+  it("directorio terminado en 'auth' sin barra final → HIGH (ancla $ de auth)", () => {
+    // Mutante /(^|\/)auth(\/|\.)/ pierde el caso "…/auth" al final del path.
+    expect(getFileRisk("lib/auth")).toBe("HIGH");
+    expect(getFileRisk("scripts/auth")).toBe("HIGH");
+  });
+
+  it("'.sql' intermedio (no al final) → LOW (ancla $ de .sql$)", () => {
+    // Mutante /\.sql/ sin ancla clasificaría estos archivos como HIGH.
+    expect(getFileRisk("backup/data.sql.old")).toBe("LOW");
+    expect(getFileRisk("docs/schema.sql.txt")).toBe("LOW");
   });
 });

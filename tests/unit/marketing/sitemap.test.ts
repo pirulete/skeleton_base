@@ -210,3 +210,40 @@ describe("buildRobots (AC2)", () => {
     expect(JSON.stringify(result.rules)).toContain("/admin");
   });
 });
+
+describe("mutation edges — sitemap-builder (calibración Stryker)", () => {
+  it("getBaseUrl elimina TODOS los trailing slashes (regex /\\/+/)", () => {
+    expect(getBaseUrl("https://acme.dev///")).toBe("https://acme.dev");
+    expect(getBaseUrl("https://acme.dev//")).toBe("https://acme.dev");
+  });
+
+  it("deduplica URLs cuando el input repite el mismo slug (Set de urls)", () => {
+    // El test previo solo ejercita el skip por slug reservado (continue ANTES
+    // de add); este ejercita el guard real `urls.has(url)` + `urls.add(url)`.
+    const entries = buildSitemap("https://acme.dev", {
+      pages: [{ slug: "nosotros" }, { slug: "nosotros" }],
+      posts: [],
+      products: [],
+    });
+    const urls = entries.map((e) => e.url);
+    expect(urls.filter((u) => u === "https://acme.dev/nosotros")).toHaveLength(1);
+    expect(new Set(urls).size).toBe(urls.length);
+  });
+
+  it("excluye slugs reservados también en POSTS", () => {
+    const entries = buildSitemap("https://acme.dev", {
+      pages: [],
+      posts: [{ slug: "admin" }, { slug: "Blog" }],
+      products: [],
+    });
+    const urls = entries.map((e) => e.url);
+    expect(urls.some((u) => u.endsWith("/blog/admin"))).toBe(false);
+    expect(urls.some((u) => u.endsWith("/blog/blog"))).toBe(false);
+  });
+
+  it("buildRobots declara userAgent '*' explícito", () => {
+    // rules es unión objeto|array en MetadataRoute.Robots → aserción por JSON
+    // (el mutante `userAgent: ""` produce "userAgent":"" y falla aquí).
+    expect(JSON.stringify(buildRobots("https://acme.dev").rules)).toContain('"userAgent":"*"');
+  });
+});
