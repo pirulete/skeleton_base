@@ -325,16 +325,18 @@ Los contratos API se diseñan **contract first** (`@architect` los define en `te
 | Typecheck | — | `npx tsc --noEmit` |
 | Secrets | — | `pnpm run security:secrets` |
 | SAST | — | `pnpm run security:sast` |
+| Mutation (Stryker) | `stryker.conf.mjs` | `pnpm run test:mutation` (opt-in, ~30-60 min) |
 
 Reglas:
 - Todo cambio de código debe incluir unit tests (Jest) y API tests (Playwright) correspondientes.
 - Todo endpoint nuevo debe tener al menos 1 test happy-path con SQL real contra la DB, además de los tests de guard (401/403).
 - Todo feature que modifique UI debe incluir al menos 1 test E2E navegable.
 - Todo endpoint nuevo debe documentarse en `lib/api-docs/spec.ts`.
+- **Mutation testing (Stryker) en lógica pura de alto riesgo**: gate `mutation` (**warning**, opt-in vía `--mutation`; el harness lo **auto-añade cuando `risk_policy` = HIGH** y NO corre en `--all` por defecto por su costo). Scope escopado en `stryker.conf.mjs` a 6 archivos de `lib/` sin I/O (`role-utils`, `password`, `post-login`, `policy/risk-rules`, `rubric/score`, `marketing/sitemap-builder`), thresholds `high: 80 / low: 60`, `coverageAnalysis: "off"` (todos los tests por mutante). `jest.stryker.config.js` hereda la config raíz de Jest. Los 2 configs van en `harness-manifest.json` (`copy`) para propagarse a clonados; setup anti-regresión en `tests/unit/mutation-setup.test.ts`.
 
 ### Gates de Validación
 
-`node scripts/validate-harness.js --all` ejecuta: typecheck, lint, unit tests, API tests, E2E, build, secrets, SAST, api integration, code review, audit deps, env vars.
+`node scripts/validate-harness.js --all` ejecuta: typecheck, lint, unit tests, API tests, E2E, build, secrets, SAST, api integration, code review, audit deps, env vars. Flag adicional `--mutation` (Stryker, opt-in) y auto-trigger del gate `mutation` cuando el diff es de riesgo HIGH.
 
 El resultado se guarda en `.validation/status.json`. Si `status = "fail"`, **no se puede iniciar ningún workflow** hasta resolver.
 

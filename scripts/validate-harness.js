@@ -27,6 +27,7 @@
  *   node scripts/validate-harness.js --coverage      Only coverage regression check
  *   node scripts/validate-harness.js --evidence       Only evidence manifest check
  *   node scripts/validate-harness.js --loop-metrics   Only loop engineering metrics check
+ *   node scripts/validate-harness.js --mutation       Mutation testing (Stryker, 30-60 min; también se auto- añade en HIGH risk)
  *   node scripts/validate-harness.js --status        Only read current status
  *   node scripts/validate-harness.js --fix           Run eslint --fix before gates
  *

@@ -14,7 +14,7 @@ const EXEMPT_VARS = new Set([
   "NEXT_RUNTIME", // inyectado por Next.js en build/runtime, nunca por el usuario
 ])
 
-const EXEMPT_DIRS = ["node_modules", ".next", "drizzle", ".git", ".validation", "production_artifacts", "test-results"]
+const EXEMPT_DIRS = ["node_modules", ".next", "drizzle", ".git", ".validation", "production_artifacts", "test-results", ".stryker-tmp"]
 const EXEMPT_FILES = [".env.example", "check-env-vars.js"]
 
 function parseEnvExample() {

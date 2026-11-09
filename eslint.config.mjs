@@ -47,6 +47,6 @@ export default tseslint.config(
     },
   },
   {
-    ignores: [".next/**", "node_modules/**", "drizzle/**", "production_artifacts/**", ".unlighthouse/**", "coverage/**", ".engram/**", "test-results/**", "playwright-report/**", "playwright/.cache/**"],
+    ignores: [".next/**", "node_modules/**", "drizzle/**", "production_artifacts/**", ".unlighthouse/**", "coverage/**", ".engram/**", "test-results/**", "playwright-report/**", "playwright/.cache/**", ".stryker-tmp/**", "reports/**"],
   },
 );

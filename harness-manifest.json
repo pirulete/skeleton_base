@@ -17,6 +17,7 @@
     "tsconfig.json",
     "jest.config.js",
     "jest.coverage.config.js",
+    "playwright.config.ts",
     "postcss.config.mjs",
     "drizzle.config.ts",
     "components.json",
@@ -47,6 +48,8 @@
     "scripts/ocr-review.js",
     "scripts/check-api-integration.js",
     "scripts/sync-harness.mjs",
+    "stryker.conf.mjs",
+    "jest.stryker.config.js",
     "lib/rate-limit.ts",
     "lib/api-handler.ts",
     "lib/date-utils.ts",
@@ -58,7 +61,8 @@
     ".opencode/agents/qa-fix.md",
     ".opencode/agents/architect-fix.md",
     ".agents/templates/task-worksheet.md",
-    ".agents/templates/evidence-manifest.template.json"
+    ".agents/templates/evidence-manifest.template.json",
+    "tests/unit/harness-gates.test.ts"
   ],
   "review": [
     "AGENTS.md",

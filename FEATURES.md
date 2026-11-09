@@ -1,6 +1,51 @@
 # FEATURES — Registro de Cambios
 
-## ✨ Dependencias: actualización dentro de ranges para cerrar lote de CVEs — 2026-11-08
+## ✨ Harness: mutation testing (Stryker) para lógica pura de alto riesgo — 2026-11-09
+
+> status: released
+> release: v0.2
+> date: 2026-11-09
+> change_id: 2026-11-09-mutation-testing
+> module: infra
+> tags: [harness, tests, mutation, stryker, infra]
+
+### Problema
+
+El skeleton solo tenía **restos dormidos** de mutation testing heredados de StreetMove: `.stryker-tmp/` en `.gitignore` y un bloque "auto-trigger when HIGH-risk" en `lib/modules/harness/validate.js` que buscaba un gate `mutation` inexistente (`gates.js` decía "sin mutation") — además el bloque corría **después** del loop de ejecución, así que ni siquiera en StreetMove corría el gate que empujaba. Sin deps, sin configs, sin script: cero capacidad real de mutation testing, mientras la lógica pura de mayor riesgo (RBAC, passwords, reglas de riesgo, motor de rúbricas) solo tenía cobertura de líneas.
+
+### Solución Implementada
+
+- **Deps**: `@stryker-mutator/core` + `@stryker-mutator/jest-runner` `^10.1.1` (devDeps, mismas versiones que StreetMove) + script `test:mutation`.
+- **`stryker.conf.mjs`**: scope a **6 archivos de lógica pura de alto riesgo** — `lib/auth/role-utils.ts` (matriz RBAC), `lib/auth/password.ts`, `lib/auth/post-login.ts` (decisión post-login), `lib/policy/risk-rules.js` (riesgo del harness), `lib/rubric/score.ts` (matemática de negocio), `lib/marketing/sitemap-builder.ts` (SEO) — thresholds `high: 80 / low: 60`, `coverageAnalysis: "off"`, concurrencia 2, ~30-60 min por run.
+- **`jest.stryker.config.js`**: hereda `jest.config.js` (ts-jest, moduleNameMapper, resolver/transform ESM de @react-pdf) y apaga coverage + sube `testTimeout`.
+- **Gate `mutation`** en `gates.js`: severity **warning** (no bloqueante), timeout 1h, flag `--mutation`. **Opt-in**: `parseArgs` lo excluye de `--all` (un `--all` con Stryker costaría +1h); el **auto-trigger** ahora corre **antes** del loop de ejecución cuando `risk_policy` = HIGH (fix del bloque muerto heredado: estaba después del loop → nunca ejecutaba y ensuciaba la evidencia con un fantasma en `gatesRun`).
+- **Propagación a nuevos proyectos**: `stryker.conf.mjs` y `jest.stryker.config.js` en `harness-manifest.json` (`copy`) → viajan en todo clon/merge desde el template.
+- **Anti-regresión**: `tests/unit/mutation-setup.test.ts` (9 tests: gate warning+timeout+flag, configs, scope solo `lib/` con archivos existentes, deps, script, gitignore, manifest).
+
+### Archivos Modificados
+
+- Nuevos: `stryker.conf.mjs`, `jest.stryker.config.js`, `tests/unit/mutation-setup.test.ts`
+- Editados: `package.json` (+deps, +`test:mutation`), `lib/modules/harness/gates.js` (gate + flag), `lib/modules/harness/validate.js` (exclusión en `--all`, cálculo de riesgo antes del loop, auto-trigger real, borrado del bloque muerto), `harness-manifest.json` (+2 en `copy`), `ARCHITECTURE.md`, `scripts/validate-harness.js` (doc del flag)
+
+### Tests
+
+- Unit: `tests/unit/mutation-setup.test.ts` (9: gate warning+timeout+flag+pipefail, configs, scope solo `lib/`, deps, script, gitignore, manifest) + `tests/unit/policy-risk-rules.test.ts` (**44**: cada grupo de patrón HIGH/MEDIUM, LOW default, normalización, agregación de getMaxRisk — escrito para el 0% inicial de risk-rules) + `tests/unit/auth/password-edges.test.ts` (8: ancla `^`, string del log, guards del loop con `randomBytes` mockeado — `jest.mock` con factory porque los exports de crypto en Node 22 son non-configurable).
+- Verificación: `tsc --noEmit` 0 · eslint limpio · batería de harness 51/51 · `--risk-policy` smoke PASS.
+
+### Calibración real (2026-11-09, Stryker v10.1.1)
+
+| Run | Score global | Nota |
+|-----|-------------|------|
+| 1º (setup recién portado) | **75.10%** | `risk-rules.js` = **0%** (cero tests), `password.ts` 68.18% |
+| 2º (+ tests dirigidos) | **93.68%** | risk-rules 0→88.10%, password 68→90.91% |
+| 3º (+ triplet/csv-bulk) | **95.26%** | **password 100%**, role-utils 100%, score 100%, post-login 94.59%, sitemap 91.38%, risk-rules 88.10% — 240 killed / 1 timeout / 12 survived / 0 errors, 1m43s |
+
+- **Bugs reales encontrados por la calibración**: (1) el gate heredado usaba `--config` que **no existe en Stryker v10** (argumento posicional) — el run fallaba y el pipe sin `pipefail` lo ocultaba como falso pass → corregido en gate + script + test anti-regresión; (2) faltaba `plugins: ["@stryker-mutator/jest-runner"]` (sin él: "Cannot find TestRunner plugin jest"); (3) `risk-rules.js` (matriz de riesgo del harness) no tenía NINGÚN test.
+- Los 12 sobrevivientes restantes son mutantes no-observables (defaults de string, literales de log, regex sin caso discriminante) — documentados, aceptados sobre el umbral `high: 80`.
+
+### Pendientes
+
+- Ninguno bloqueante. Opcional: subir `risk-rules.js` (88.10%) y `sitemap-builder.ts` (91.38%) hacia 95%+ con casos por patrón restante.## ✨ Dependencias: actualización dentro de ranges para cerrar lote de CVEs — 2026-11-08
 
 > status: released
 > release: v0.2
