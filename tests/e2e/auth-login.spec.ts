@@ -20,6 +20,10 @@ const USER_PASSWORD = "TestPass123!";
 
 test.describe("Auth login — E2E UI", () => {
   test.beforeEach(async () => {
+    // El layout público (chrome CMS) consulta marketing_settings en SSR: sin
+    // DATABASE_URL la página 500a (pg cae al default 127.0.0.1:5432). Con el
+    // webServer F1 el servidor YA está arriba → el skip debe cubrir la DB.
+    test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (layout público + auth)");
     test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
   });
 

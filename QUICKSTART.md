@@ -136,6 +136,8 @@ git log template/main --grep '^harness:' && git cherry-pick <sha>
 
 **Regla de ownership**: COPY automático · REVIEW siempre manual · nunca merge ciego de archivos whitelabel.
 
+> ⚠️ **Dirección correcta**: sincroniza **hacia** un clon (`--src <template>`), nunca desde un clon hacia el template a menos que el clon esté **completamente al día**. Los archivos `copy` se sobrescriben: un sync desde un clon desfasado revierte mejoras locales del template (incidente 2026-11-09: `sync --src educ-ate` sobrescribió `ci.yml` y `lib/policy/risk-rules.js` en el template). Si un clon tiene fixes que deben subir al template, revísalos a mano o actualiza el clon primero (`git merge template/main`) y luego sincroniza.
+
 ## Opcion rapida: Blueprint
 
 Si prefieres un setup automatizado:

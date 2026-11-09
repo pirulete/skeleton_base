@@ -30,6 +30,9 @@ async function insertTemporaryVerified(email: string, password: string): Promise
 
 test.describe("Change password — E2E flujo forzado", () => {
   test.beforeEach(async () => {
+    // Mismo caso que auth-login: el layout público necesita DB (marketing_settings)
+    // y con el webServer F1 el serverUp ya no es suficiente como guard.
+    test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (layout público + auth)");
     test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
   });
 

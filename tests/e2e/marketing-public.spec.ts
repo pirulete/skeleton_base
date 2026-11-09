@@ -8,6 +8,9 @@ import { BASE_URL, serverUp } from "../api/admin/marketing/helpers";
 
 test.describe("Marketing CMS — Public Pages", () => {
   test.beforeEach(async () => {
+    // Páginas públicas con layout CMS: sin DATABASE_URL el layout 500a
+    // (marketing_settings en SSR) — serverUp ya no es suficiente con webServer F1.
+    test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (layout público CMS)");
     test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
   });
 

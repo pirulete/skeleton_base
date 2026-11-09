@@ -11,6 +11,11 @@ import { BASE_URL, contactTableReady, serverUp } from "../admin/marketing/helper
 let api: APIRequestContext;
 
 test.beforeAll(async () => {
+  // Skip ambiental: son happy-path con SQL real + seed (patrón de todos los
+  // specs *-happy). Sin DATABASE_URL los endpoints públicos 500an (pg cae al
+  // default 127.0.0.1:5432) — con el webServer F1 el servidor YA está arriba,
+  // así que el skip debe chequear la DB, no solo serverUp().
+  test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (SQL real + seed marketing)");
   test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
   api = await pwRequest.newContext({ baseURL: BASE_URL });
 });
