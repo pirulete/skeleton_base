@@ -412,6 +412,18 @@ task(description="Post-flight validation gate", subagent_type="qa-validator", pr
 ")
 ```
 
+### Paso obligatorio — Generar evidence-manifest.json
+
+El orquestador DEBE generar `production_artifacts/<entry>/evidence-manifest.json` al cierre del workflow:
+
+1. Derivar de `.validation/evidence.json` (gatesRun + completionClaim + riskLevel) o del último `--all` del harness.
+2. Usar la plantilla `.agents/templates/evidence-manifest.template.json`.
+3. Incluir TODOS los error-gates: typecheck, lint, unit_tests, build, secrets, sast, migrations (usa `migrations_check` como id canónico; el harness resuelve `migrations` con `resolveGateId`).
+4. `completionClaim` se deriva (todos los error-gates en pass); si HIGH risk, exigir escalation-report.md.
+5. Verificar que el entry del change_id es el último de `production_artifacts/` (si no, el gate `--evidence` validará otro entry).
+
+> **Orden crítico (severidad `error`)**: el gate `artifact_completeness` exige `90-metrics.json` + `91-gate-results.json` + `evidence-manifest.json` **existentes ANTES de correr `--all`**. Escribe los tres con la mejor información disponible (gates ya verificados localmente), corre `--all` y **actualízalos** con los valores reales del run. Si faltan, el `--all` falla y `status.json` queda en `fail`.
+
 ## Reglas
 
 - nunca asumir que una ruta privada admite ACTIVE si no fue definido explícitamente

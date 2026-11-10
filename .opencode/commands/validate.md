@@ -52,6 +52,18 @@ task(description="Validación completa del proyecto", subagent_type="qa-validato
 ")
 ```
 
+### Paso obligatorio — artifacts de la validación
+
+`/validate` **también crea un change dir** (`production_artifacts/YYYY-MM-DD-validate/`) porque el gate `artifact_completeness` del harness (severidad `error`) exige 3 archivos en **todo** dir con formato `YYYY-MM-DD-slug` — sin ellos el `--all` falla y deja `status.json` en `fail`, bloqueando todos los workflows.
+
+Genera, **antes** de correr `--all` (y actualízalos después con los valores reales):
+
+1. **`91-gate-results.json`** — `change_id: "YYYY-MM-DD-validate"`, `change_class: "validate"`, los gates del run y `overall`.
+2. **`90-metrics.json`** — `change_id`, `change_class: "validate"`, `files_changed: 0` (una validación no modifica código), `tests_added/tests_updated: 0`, `gates_passed/gates_failed`.
+3. **`evidence-manifest.json`** — plantilla `.agents/templates/evidence-manifest.template.json`, `change_class: "validate"`, `gatesRun` del run, `completionClaim` derivado (error-gates en pass), `verdict: "ship" | "hold"`.
+
+> **Orden**: primero los 3 archivos (con la mejor información disponible), luego `node scripts/validate-harness.js --all`, luego actualízalos con el resultado real. Si faltan, el gate falla.
+
 ## Reglas
 
 - No iniciar ningún workflow si `.validation/status.json` contiene `status: "fail"`

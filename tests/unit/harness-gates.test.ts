@@ -129,3 +129,43 @@ describe("waiver de zod (A2) — caducidad enforced", () => {
     expect(new Date() < WAIVER_EXPIRY).toBe(true);
   });
 });
+
+// ── Flip de severidad: artifact_completeness warnings++ → failed++ ─────────────
+// Precondición (2026-11-09): los 6 commands de workflow documentan la generación
+// de 90-metrics.json + 91-gate-results.json + evidence-manifest.json, y el orden
+// de escribirlos ANTES del --all. Sin flip, el gate detectaba el faltante pero no
+// bloqueaba: un warning que nadie mira no es un gate.
+describe("artifact_completeness — severidad error (flip 2026-11-09)", () => {
+  const VALIDATE_SRC = fs.readFileSync(
+    path.join(process.cwd(), "lib/modules/harness/validate.js"),
+    "utf-8",
+  );
+
+  it("la evaluación del gate usa failed++ (no warnings++)", () => {
+    const line = VALIDATE_SRC.split("\n").find((l) =>
+      l.includes('id: "artifact_completeness"'),
+    );
+    expect(line).toBeDefined();
+    expect(line).toContain("failed++");
+    expect(line).toContain("failedGates.push");
+    expect(line).not.toContain("warnings++");
+  });
+
+  it("precondición: todo command de workflow documenta evidence-manifest", () => {
+    // Los commands `review` del manifest son los workflows del harness. Los
+    // `never` (admin-release, supercommit*, …) son de otro proyecto: fuera.
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "harness-manifest.json"), "utf-8"),
+    ) as { review: string[] };
+    const workflows = manifest.review.filter((e) => e.startsWith(".opencode/commands/"));
+    expect(workflows.length).toBeGreaterThanOrEqual(6);
+
+    const missing = workflows.filter(
+      (rel) =>
+        !fs.readFileSync(path.join(process.cwd(), rel), "utf-8").includes(
+          "evidence-manifest",
+        ),
+    );
+    expect(missing).toEqual([]);
+  });
+});

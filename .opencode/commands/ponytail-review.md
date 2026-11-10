@@ -109,7 +109,37 @@ task(description="Validación post-ponytail", subagent_type="general", prompt="
     \"gates_failed\": <0|1|2|3|4>
   }
 
-  6. Reporta al usuario:
+  5. Genera production_artifacts/YYYY-MM-DD-ponytail-review-slug/91-gate-results.json con:
+  {
+    \"change_id\": \"YYYY-MM-DD-ponytail-review-slug\",
+    \"change_class\": \"refactor\",
+    \"validated_at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",
+    \"typecheck\": \"pass|fail\",
+    \"lint\": \"pass|fail\",
+    \"unit_tests\": \"pass|fail\",
+    \"api_tests\": \"skipped\",
+    \"features_check\": \"skipped\",
+    \"artifact_completeness\": \"pass|fail\",
+    \"build\": \"skipped\",
+    \"gates_passed\": <n>,
+    \"gates_failed\": <n>,
+    \"overall\": \"pass|fail\"
+  }
+  (Un ponytail-review no corre el harness completo: registra SOLO los gates que
+  sí ejecutaste — typecheck, lint, unit — y marca el resto como `skipped`.
+  No inventes `pass` para gates que no corriste.)
+
+  6. Genera production_artifacts/YYYY-MM-DD-ponytail-review-slug/evidence-manifest.json:
+  - Usa la plantilla `.agents/templates/evidence-manifest.template.json`.
+  - `change_class: "refactor"`, `completionClaim` derivado de tus gates reales,
+    `verdict: "ship"` si typecheck+lint+unit pasaron.
+  - `gatesRun`: copia tus resultados reales; los no ejecutados van con
+    `status: "not-run"` y `command: null`.
+  - **Obligatorio**: sin este archivo el gate `artifact_completeness`
+    (severidad `error`) haría fallar el siguiente `--all` y dejaría
+    `status.json` en `fail`, bloqueando todos los workflows.
+
+  7. Reporta al usuario:
   - Archivos modificados
   - Líneas eliminadas vs agregadas
   - Unit tests: pass/fail (cuántos)

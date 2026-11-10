@@ -196,6 +196,11 @@ Reportar al usuario:
 - [ ] mockup-spec.md
 - [ ] ponytail-review-report.md
 - [ ] components/preview/${slug}.tsx (mockup efímero)
+- [ ] **90-metrics.json** (`change_class: "design"`)
+- [ ] **91-gate-results.json** (`change_class: "design"`)
+- [ ] **evidence-manifest.json** (`change_class: "design"`)
+
+> **Por qué los 3 últimos**: el gate `artifact_completeness` del harness (severidad `error`) exige esos 3 archivos en **todo** change dir con formato `YYYY-MM-DD-slug`. Sin ellos, el siguiente `--all` falla y deja `status.json` en `fail`, bloqueando todos los workflows. Un `/design` no corre gates de validación: en `91-gate-results.json` registra `gates_passed: 0`, `gates_failed: 0`, `overall: "skipped"` (no es una validación), y en `evidence-manifest.json` `completionClaim: false`, `verdict: "hold"` con un `summary` que aclara que es un change de diseño sin gates.
 
 ## Reglas
 
