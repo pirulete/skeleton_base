@@ -9,6 +9,9 @@
  * Un flip de regresión (volver a warning/optional/sin pipefail) rompe este test
  * en el gate `unit` de forma bloqueante.
  */
+import fs from "fs";
+import path from "path";
+import { execFileSync } from "child_process";
 import { COMMAND_GATES, FLAG_TO_GATE } from "@/lib/modules/harness/gates";
 
 type Gate = {
@@ -20,6 +23,9 @@ type Gate = {
 };
 
 const gates = COMMAND_GATES as Gate[];
+
+/** package.json parseado una vez (sast + waiver). */
+const PKG = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf-8"));
 
 function getGate(id: string): Gate {
   const gate = gates.find((g) => g.id === id);
@@ -58,5 +64,68 @@ describe("flags CLI de los gates honestos", () => {
   it("--api y --e2e mapean a los gates flipados", () => {
     expect(FLAG_TO_GATE["--api"]).toBe("api_tests");
     expect(FLAG_TO_GATE["--e2e"]).toBe("e2e_tests");
+  });
+});
+
+// ── A1 + N4: gates `secrets` / `audit_deps` honestos ──────────────────────────
+// Causa raíz única: el exit real del comando se pierde en `cmd 2>&1 | tail -N`
+// sin `pipefail`. `secrets` y `audit_deps` son severity error ⇒ el falso verde
+// era bloqueante al revés (un leak o un HIGH pasaban desapercibidos).
+describe.each(["secrets", "audit_deps"])("gate honesto: %s (A1/N4)", (gateId) => {
+  const gate = getGate(gateId);
+
+  it("cmd con pipefail (exit real preservado a través del tail)", () => {
+    expect(gate.cmd).toContain("set -o pipefail");
+    expect(gate.cmd).toContain("| tail");
+  });
+
+  it("severity === 'error' (bloqueante)", () => {
+    expect(gate.severity).toBe("error");
+  });
+});
+
+describe("sast — política de severidad y exit honesto (N4)", () => {
+  const gate = getGate("sast");
+
+  it("severity se mantiene en 'warning' (decisión §3.5, no flipar)", () => {
+    expect(gate.severity).toBe("warning");
+  });
+
+  it("package.json security:sast usa pipefail", () => {
+    expect(PKG.scripts["security:sast"]).toContain("set -o pipefail");
+  });
+
+  it("security:sast bloquea por severidad ERROR desde el reporte JSON", () => {
+    // `semgrep --error` aborta con CUALQUIER finding (semgrep 1.x: "Exit 1 if
+    // there are findings"), no solo con severidad ERROR → el bloqueo se deriva
+    // del reporte para no convertir 80 warnings en rojo permanente.
+    expect(PKG.scripts["security:sast"]).toContain("severity==='ERROR'");
+  });
+});
+
+describe("pipefail — semántica real (anti-regresión del patrón)", () => {
+  it("`false | tail -1` con pipefail devuelve 1 (sin pipefail devolvería 0)", () => {
+    let code = 0;
+    try {
+      execFileSync("bash", ["-c", "set -o pipefail; false | tail -1"], { stdio: "ignore" });
+    } catch (err) {
+      code = (err as { status?: number }).status ?? 0;
+    }
+    expect(code).toBe(1);
+  });
+});
+
+// ── A2: waiver time-boxed de zod (CVE-2023-54404) ─────────────────────────────
+describe("waiver de zod (A2) — caducidad enforced", () => {
+  const WAIVER_EXPIRY = new Date("2026-12-31T23:59:59Z");
+
+  it("el waiver sigue declarado (visible y auditable en el diff)", () => {
+    expect(PKG.pnpm?.auditConfig?.ignoreCves).toContain("CVE-2023-54404");
+  });
+
+  it("el waiver NO ha caducado (2026-12-31)", () => {
+    // Si este test falla: migrar zod v3→v4 (/ship-feature propio) o renovar el
+    // waiver con justificación documentada. No extenderlo sin análisis.
+    expect(new Date() < WAIVER_EXPIRY).toBe(true);
   });
 });

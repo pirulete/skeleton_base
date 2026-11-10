@@ -7,6 +7,11 @@
     "node": ">=22.0.0",
     "pnpm": ">=9.0.0"
   },
+  "pnpm": {
+    "auditConfig": {
+      "ignoreCves": ["CVE-2023-54404"]
+    }
+  },
   "scripts": {
     "build": "next build && pnpm run db:migrate",
     "dev": "next dev",
@@ -34,7 +39,7 @@
     "perf:all": "pnpm perf:lighthouse && pnpm perf:psi",
     "security:secrets": "gitleaks detect --source . --no-git -v",
     "security:secrets:git": "gitleaks detect --source . -v",
-    "security:sast": "mkdir -p .validation && semgrep --config=auto --error --json --max-target-bytes=500000 --exclude='node_modules,drizzle,production_artifacts,.next,.unlighthouse,coverage,.validation' -o .validation/semgrep-report.json lib/ app/ 2>&1 | tail -30",
+    "security:sast": "mkdir -p .validation && bash -c \"set -o pipefail; semgrep --config=auto --json --max-target-bytes=500000 --exclude='node_modules,drizzle,production_artifacts,.next,.unlighthouse,coverage,.validation' -o .validation/semgrep-report.json lib/ app/ 2>&1 | tail -30 && node -e \\\"const r=require('./.validation/semgrep-report.json');const e=(r.results||[]).filter(x=>x.extra&&x.extra.severity==='ERROR').length;if(e){console.error(e+' semgrep ERROR finding(s)');process.exit(1)}\\\"\"",
     "security:all": "pnpm run security:secrets && pnpm run security:sast",
     "security:deps": "pnpm audit --audit-level=high",
     "code-review": "node scripts/ocr-review.js",
