@@ -1,7 +1,7 @@
 ---
 description: Valida la salud del proyecto tras cada workflow: typecheck, lint, tests, FEATURES.md, artifact completeness
 mode: subagent
-model: opencode-go/deepseek-v4-flash
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.3
 permission:
   edit: allow

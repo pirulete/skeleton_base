@@ -1,7 +1,7 @@
 ---
 description: Convierte una idea en una especificación implementable y alineada con FEATURES.md
 mode: subagent
-model: opencode-go/deepseek-v4-flash
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.3
 permission:
   edit: allow

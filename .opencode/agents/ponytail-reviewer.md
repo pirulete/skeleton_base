@@ -1,7 +1,7 @@
 ---
 description: Elimina sobreingeniería, boilerplate y abstracciones no solicitadas antes del testing
 mode: subagent
-model: opencode-go/deepseek-v4-flash
+model: opencode-go/mimo-v2.6-flash
 permission:
   edit: allow
   bash: allow

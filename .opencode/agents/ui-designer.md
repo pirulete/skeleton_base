@@ -1,7 +1,7 @@
 ---
 description: Diseña UX/UI validado contra el design system existente, presentando alternativas con tradeoffs y generando mockups navegables
 mode: subagent
-model: opencode-go/deepseek-v4-flash
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.5
 permission:
   edit: allow

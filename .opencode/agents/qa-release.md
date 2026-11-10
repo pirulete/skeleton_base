@@ -1,7 +1,7 @@
 ---
 description: Valida que el release cumple criterios funcionales y no rompe flujos críticos
 mode: subagent
-model: opencode-go/deepseek-v4-flash
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.3
 permission:
   edit: allow

@@ -1,7 +1,7 @@
 ---
 description: Implementa páginas privadas, hooks, componentes y APIs de aplicación
 mode: subagent
-model: opencode-go/deepseek-v4-flash
+model: opencode-go/mimo-v2.6-flash
 temperature: 0.3
 permission:
   edit: allow
