@@ -3,7 +3,7 @@
   "model": "opencode-go/mimo-v2.6-flash",
   "small_model": "opencode-go/mimo-v2.6-flash",
   "default_agent": "build",
-  "instructions": [".agents/agents.md", "ARCHITECTURE.md", ".opencode/agents/ponytail-reviewer.md", ".opencode/agents/ui-designer.md"],
+  "instructions": [".agents/agents.md", "ARCHITECTURE.md"],
   "permission": {
     "edit": "allow",
     "bash": "allow",
