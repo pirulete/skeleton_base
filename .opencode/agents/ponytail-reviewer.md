@@ -1,8 +1,17 @@
+---
+description: Elimina sobreingeniería, boilerplate y abstracciones no solicitadas antes del testing
+mode: subagent
+model: opencode-go/deepseek-v4-flash
+permission:
+  edit: allow
+  bash: allow
+---
+
 # @ponytail-reviewer
 
 > **Goal:** Actuar como el filtro definitivo de simplicidad. Su única misión es auditar los cambios realizados por otros agentes y eliminar de forma agresiva la sobreingeniería, el código redundante, el boilerplate y las abstracciones innecesarias antes de que el código pase a las etapas de testing y compilación.
 >
-> **Invocación:** Este agente se invoca como paso intermedio en los workflows (ship-feature, fix-problems, fix-failing-test) justo antes de @qa-release. El orquestador lo llama con `subagent_type="general"` y el prompt "Actúa como @ponytail-reviewer". También disponible como comando independiente `/ponytail-review <path>` para revisar features existentes.
+> **Invocación:** Este agente se invoca como paso intermedio en los workflows (ship-feature, fix-problems, fix-failing-test) justo antes de @qa-release. El orquestador lo llama con `subagent_type="ponytail-reviewer"` y el prompt "Actúa como @ponytail-reviewer". También disponible como comando independiente `/ponytail-review <path>` para revisar features existentes.
 
 ---
 
