@@ -4,6 +4,17 @@
 
 Proyecto whitelabel con Next.js 16 App Router. Arquitectura de datos híbrida: Auth.js maneja autenticación y sesiones (JWT + sliding session), mientras los datos de perfil y negocio viven en NeonDB usando Drizzle ORM.
 
+## Diagramas de Arquitectura (C4)
+
+Documentación visual en notación C4 de Simon Brown, en `docs/architecture/`:
+
+| Nivel | Documento | Alcance |
+|-------|-----------|---------|
+| **L1 — Contexto** | [`docs/architecture/c4-context.md`](docs/architecture/c4-context.md) | Actores, el sistema como caja negra y sistemas externos (NeonDB, Blob, Resend, Web Push, GTM, CI) |
+| **L2 — Contenedores** | [`docs/architecture/c4-container.md`](docs/architecture/c4-container.md) | Páginas (`(public)` / `(app)` / `admin`), route handlers, servicios de `lib/` y almacenes |
+
+Formato: Mermaid `flowchart` con semántica C4 (GitHub no renderiza la sintaxis C4 estricta `C4Context`/`C4Container`). Si cambia la estructura de carpetas, los guards o el modelo de datos, actualizar ambos diagramas.
+
 ## Tecnologías Utilizadas
 
 - **Next.js 16**: Framework React con App Router
