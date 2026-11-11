@@ -12,6 +12,10 @@ const EXEMPT_VARS = new Set([
   "NODE_ENV", "NEXT_PUBLIC_VERCEL_URL", "NEXT_PUBLIC_VERCEL_ENV",
   "CI", "VERCEL_ENV", "npm_package_name",
   "NEXT_RUNTIME", // inyectado por Next.js en build/runtime, nunca por el usuario
+  // Env INTERNA del harness: la fija el orquestador al correr validate-harness
+  // (--all / CHANGE_ID=<change_id>). No es una variable de la app, por eso no
+  // debe documentarse en .env.example (FL2, fix-harness-checkers-2026-11-10).
+  "CHANGE_ID",
 ])
 
 const EXEMPT_DIRS = ["node_modules", ".next", "drizzle", ".git", ".validation", "production_artifacts", "test-results", ".stryker-tmp"]

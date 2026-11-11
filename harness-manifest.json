@@ -63,7 +63,8 @@
     ".agents/templates/task-worksheet.md",
     ".agents/templates/evidence-manifest.template.json",
     "tests/unit/harness-gates.test.ts",
-    "tests/unit/harness-artifacts.test.ts"
+    "tests/unit/harness-artifacts.test.ts",
+    "tests/unit/harness-checks.test.ts"
   ],
   "review": [
     "AGENTS.md",

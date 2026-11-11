@@ -35,6 +35,11 @@ reports/
 
 # OS / leftovers locales (nunca se commitean)
 .DS_Store
+
+# material de referencia del proyecto (documentos de un colegio real:
+# planificacion anual, diseños de clase, guías) — estructura, no datos a
+# migrar (brief F0 §12). Nunca al repo.
+info/
 padel-evaluation/
 
 # typescript
