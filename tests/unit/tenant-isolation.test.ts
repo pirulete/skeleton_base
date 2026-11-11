@@ -37,8 +37,10 @@ import {
 } from "@/lib/db/tenant";
 import { findTenantBySlug } from "@/lib/db/queries/tenant-queries";
 
-jest.setTimeout(60_000);
-
+// FL5 (port desde educ-ate): sin timeout propio — la política vive en
+// jest.config.testTimeout (120_000, un solo punto de verdad). El
+// jest.setTimeout(60_000) anterior PISABA el global y esta suite (la más
+// pesada: DDL de schemas) seguía cayendo en la corrida completa.
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
 

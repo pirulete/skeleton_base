@@ -2,6 +2,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { execFileSync } from "child_process";
+import jestConfig from "../../jest.config.js";
 import {
   checkFeaturesFiles,
   expandBraces,
@@ -113,5 +114,52 @@ describe("FL2 — CHANGE_ID es env interna del harness (no va a .env.example)", 
     }
     expect(out).toMatch(/✅|❌/);
     expect(out).not.toContain("CHANGE_ID");
+  });
+});
+
+// ── FL5 — política de timeouts: UN solo punto de verdad en jest.config ────────
+// Las suites SQL tardan hasta ~71 s en corrida completa; con el global en 20 s
+// el gate `unit` fallaba en hooks (intermitente). Los jest.setTimeout por
+// suite (60/60/120) pisaban el global → bloqueamos cualquier valor menor.
+describe("FL5 — política de timeouts del unit (SQL real bajo presión)", () => {
+  // El config es CJS plano: se importa tal cual (sin parsear texto con regex).
+  const global = jestConfig.testTimeout ?? 0;
+
+  it("jest.config declara testTimeout >= 120_000", () => {
+    expect(global).toBeGreaterThanOrEqual(120_000);
+  });
+
+  it("ninguna suite declara un jest.setTimeout por DEBAJO del global (lo pisaría)", () => {
+    const pisan: string[] = [];
+    for (const entry of fs.readdirSync("tests/unit", { recursive: true })) {
+      const rel = String(entry);
+      // Cubre los sufijos de testMatch (.test.ts/.test.tsx/.spec.ts/.test.js).
+      if (!/\.(test|spec)\.(ts|tsx|js)$/.test(rel)) continue;
+      const src = fs.readFileSync(path.join("tests/unit", rel), "utf-8");
+      // Solo líneas de CÓDIGO: un comentario que mencione el patrón (p.ej.
+      // "el jest.setTimeout(60_000) anterior pisaba el global") no es una
+      // declaración — matchearlo era un falso positivo al portar a skeleton.
+      const code = src
+        .split("\n")
+        .filter((line) => {
+          const t = line.trimStart();
+          return !t.startsWith("//") && !t.startsWith("/*") && !t.startsWith("*");
+        })
+        .join("\n");
+      for (const m of code.matchAll(/jest\.setTimeout\(([\d_]+)\)/g)) {
+        const value = Number(m[1].replace(/_/g, ""));
+        if (value < global) pisan.push(`${rel} (${value})`);
+      }
+    }
+    expect(pisan).toEqual([]);
+  });
+
+  it("test:unit corre en SERIE (--runInBand) — sin él las suites SQL hacen deadlock (40P01) entre sí sobre la misma branch Neon", () => {
+    // Modo (b) de FL5. --maxWorkers=4 NO bastó (probado): el conflicto es de
+    // DB (10 suites SQL ≈ 250 s en serie por latencia de red), no de CPU.
+    // Sin este flag el gate `unit` falla ~50% de las corridas y bloquea el
+    // pre-flight de cualquier workflow.
+    const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
+    expect(pkg.scripts["test:unit"]).toContain("--runInBand");
   });
 });

@@ -1,7 +1,16 @@
 /** @type {import('jest').Config} */
 const config = {
   testEnvironment: 'node',
-  testTimeout: 20000,
+  // FL5 (fix-fl5-timeouts-2026-11-11): UN solo punto de verdad para timeouts.
+  // Suites SQL reales: ~16 s aisladas, hasta ~71 s en corrida completa (131
+  // suites) → con 20 s el gate `unit` era intermitente (timeout en hooks).
+  // Cero jest.setTimeout por suite (los 60/60/120 pisaban este valor); el test
+  // FL5 de harness-checks lo bloquea. En CI skipean sin DATABASE_URL.
+  // Segundo modo (b) DEADLOCK 40P01: suites SQL concurrentes sobre la misma
+  // branch Neon (10 suites ≈ 250 s en serie por latencia de red). Probado:
+  // --maxWorkers=4 NO lo resuelve → `test:unit` corre con --runInBand
+  // (package.json): 131/131 estable a cambio de ~299 s vs ~90 s en paralelo.
+  testTimeout: 120000,
   roots: ['<rootDir>/tests/unit'],
   testMatch: ['**/*.test.ts', '**/*.test.tsx', '**/*.spec.ts', '**/*.test.js'],
   transform: {

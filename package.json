@@ -33,7 +33,7 @@
     "test": "playwright test",
     "test:e2e": "playwright test tests/e2e/",
     "test:mutation": "npx stryker run stryker.conf.mjs",
-    "test:unit": "jest",
+    "test:unit": "jest --runInBand",
     "perf:lighthouse": "node scripts/lighthouse.mjs",
     "perf:psi": "node scripts/pagespeed.mjs",
     "perf:all": "pnpm perf:lighthouse && pnpm perf:psi",

@@ -31,8 +31,9 @@ import {
   publishEvaluation,
 } from "@/lib/db/queries/evaluations";
 
-jest.setTimeout(60_000);
-
+// FL5 (port desde educ-ate): sin timeout propio — la política vive en
+// jest.config.testTimeout (120_000). El jest.setTimeout(60_000) pisaba el
+// global y esta suite SQL real caía en la corrida completa.
 const HAS_DB = Boolean(process.env.DATABASE_URL);
 const describeIfDb = HAS_DB ? describe : describe.skip;
 
