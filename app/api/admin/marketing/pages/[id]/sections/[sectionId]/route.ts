@@ -111,7 +111,7 @@ export async function PATCH(request: NextRequest, { params }: { params: RoutePar
     return NextResponse.json({ section, ...(draft ? { draft: true } : {}) }, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[admin/marketing/sections/[sectionId]] Error en PATCH:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

@@ -33,7 +33,7 @@ export async function GET(
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: "Query inválida", details: error.errors },
+        { error: "Query inválida", details: error.issues },
         { status: 400 }
       );
     }

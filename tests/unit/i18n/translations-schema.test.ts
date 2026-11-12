@@ -116,3 +116,36 @@ describe("query schemas", () => {
     ).toBe(true);
   });
 });
+
+// ── 2026-11-11-zod-v4-migration · D1: `value: z.unknown()` ya NO admite la clave ausente ──
+// v3 aceptaba `{ field }` → `value: undefined` → INSERT en `jsonb NOT NULL`
+// (lib/db/schema.ts) → 23502 → 500. v4 rechaza en el schema → 400 con detalles.
+// Assertions limitadas a `path` + `code` string (D4/O7: nunca `expected`/`message`).
+describe("translationRowSchema — value obligatoria (zod v4, D1)", () => {
+  it("fila sin value → rechazada con path ['rows',0,'value']", () => {
+    const parsed = upsertBodySchema.safeParse({
+      entityType: "page",
+      entityId: UUID,
+      locale: "en",
+      rows: [{ field: "title" }],
+    });
+
+    expect(parsed.success).toBe(false);
+    if (parsed.success) return;
+
+    const issue = parsed.error.issues.find(
+      (i) => i.path.join(".") === "rows.0.value",
+    );
+    expect(issue).toBeDefined();
+    expect(typeof issue?.code).toBe("string");
+    expect(issue?.path).toEqual(["rows", 0, "value"]);
+  });
+
+  it("value null y value string siguen siendo válidos (jsonb)", () => {
+    for (const value of [null, "texto", 0, false]) {
+      expect(
+        translationRowSchema.safeParse({ field: "config.x", value }).success,
+      ).toBe(true);
+    }
+  });
+});

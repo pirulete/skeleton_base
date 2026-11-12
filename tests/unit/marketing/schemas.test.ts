@@ -23,6 +23,11 @@ import {
   productSchema,
   categorySchema,
   settingsSchema,
+  settingsUpdateSchema,
+  pageUpdateSchema,
+  postUpdateSchema,
+  productUpdateSchema,
+  categoryUpdateSchema,
   navLinkSchema,
   contactSchema,
 } from "@/lib/marketing/schemas";
@@ -274,9 +279,29 @@ describe("entidades", () => {
     expect(settingsSchema.safeParse({ contact_email: "no-es-email" }).success).toBe(false);
     expect(settingsSchema.safeParse({ gtm_id: "G".repeat(101) }).success).toBe(false);
     expect(settingsSchema.safeParse({ maintenance_mode: "true" }).success).toBe(false);
-    // .partial() (PATCH) sigue filtrando keys no declaradas (R3).
-    const partial = settingsSchema.partial().parse({ unknown_key: "x" });
-    expect(partial).toEqual({});
+    // PATCH (settingsUpdateSchema) sigue filtrando keys no declaradas (R3)
+    // y NO inyecta los `.default([])` de navLinks/footerLinks (v4: `.partial()`
+    // puro sí los inyectaría → el PATCH de una key borraría la navegación).
+    expect(settingsUpdateSchema.parse({ unknown_key: "x" })).toEqual({});
+    expect(settingsUpdateSchema.parse({ contact_email: "ops@acme.dev" })).toEqual({
+      contact_email: "ops@acme.dev",
+    });
+  });
+
+  it("los schemas de update NO inyectan defaults (v4 rompió `.partial()`)", () => {
+    // Si esto falla: un PATCH de `title` despublicaría la página (status→'draft')
+    // y resetearía sortOrder a 0. `partialUpdate` quita los defaults del shape.
+    expect(pageUpdateSchema.parse({ title: "Nuevo" })).toEqual({ title: "Nuevo" });
+    expect(postUpdateSchema.parse({ title: "Nuevo" })).toEqual({ title: "Nuevo" });
+    expect(productUpdateSchema.parse({ name: "Nuevo" })).toEqual({ name: "Nuevo" });
+    expect(categoryUpdateSchema.parse({ name: "Nuevo" })).toEqual({ name: "Nuevo" });
+    // Los defaults siguen vigentes en CREATE (no se tocó la semántica de alta).
+    expect(pageSchema.parse({ slug: "x", title: "T" })).toEqual({
+      slug: "x",
+      title: "T",
+      status: "draft",
+      sortOrder: 0,
+    });
   });
 
   it("contactSchema valida y aplica límites de tamaño", () => {

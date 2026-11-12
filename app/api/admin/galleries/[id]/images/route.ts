@@ -84,7 +84,7 @@ export async function POST(
     });
     if (!parsedForm.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsedForm.error.errors },
+        { error: "Datos inválidos", details: parsedForm.error.issues },
         { status: 400 }
       );
     }
@@ -114,7 +114,7 @@ export async function POST(
             error: tooBig
               ? "El archivo supera el límite de 4 MB"
               : "Tipo de archivo no permitido (jpeg/png/webp/avif/gif)",
-            details: parsedUpload.error.errors,
+            details: parsedUpload.error.issues,
           },
           { status: tooBig ? 413 : 400 }
         );
@@ -142,7 +142,7 @@ export async function POST(
       const parsedUrl = galleryImageUrlSchema.safeParse(rawUrl);
       if (!parsedUrl.success) {
         return NextResponse.json(
-          { error: "URL inválida (solo https de *.vercel-storage.com)", details: parsedUrl.error.errors },
+          { error: "URL inválida (solo https de *.vercel-storage.com)", details: parsedUrl.error.issues },
           { status: 400 }
         );
       }

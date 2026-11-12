@@ -90,9 +90,9 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     if (error instanceof z.ZodError) {
-      console.error("[auth] Validación fallida:", error.errors);
+      console.error("[auth] Validación fallida:", error.issues);
       return NextResponse.json(
-        { error: "Datos inválidos", details: error.errors },
+        { error: "Datos inválidos", details: error.issues },
         { status: 400 }
       );
     }

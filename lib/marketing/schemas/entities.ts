@@ -17,6 +17,28 @@ export const slugSchema = z
 
 export const marketingStatusSchema = z.enum(["draft", "published"]);
 
+/**
+ * `base.partial()` para PATCH (zod v4, O6 — 2026-11-11-zod-v4-migration).
+ *
+ * v4 cambió la semántica de `.partial()`: los `.default()` internos **siguen
+ * aplicándose** (v3 los suprimía al envolver el campo en `ZodOptional`). Un
+ * PATCH parcial de una entidad con defaults inyectaría `status: "draft"`,
+ * `sortOrder: 0`, `images: []`… → **despublicaría una página al editar el
+ * título**. Este helper quita el default del shape ANTES de hacer `.partial()`,
+ * restaurando el contrato de "solo los campos enviados". Es el único punto de
+ * verdad para los `*UpdateSchema` — no usar `.partial()` directo en entidades
+ * con `.default()`.
+ */
+function partialUpdate<T extends z.ZodRawShape>(schema: z.ZodObject<T>) {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [
+      key,
+      field instanceof z.ZodDefault ? field.unwrap() : field,
+    ])
+  ) as T;
+  return z.object(shape).partial();
+}
+
 // ── Páginas ──────────────────────────────────────────────────────────
 
 export const pageSchema = z.object({
@@ -28,7 +50,7 @@ export const pageSchema = z.object({
   sortOrder: z.coerce.number().int().min(0).default(0),
 });
 
-export const pageUpdateSchema = pageSchema.partial();
+export const pageUpdateSchema = partialUpdate(pageSchema);
 
 // ── Posts ────────────────────────────────────────────────────────────
 
@@ -42,6 +64,7 @@ export const postContentBlockSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+/** Exportado CON `.default([])` — 2 consumidores (post-content.tsx, blog/[slug] page). */
 export const postContentSchema = z.array(postContentBlockSchema).max(100).default([]);
 
 export const postSchema = z.object({
@@ -50,11 +73,11 @@ export const postSchema = z.object({
   excerpt: z.string().trim().max(500).optional(),
   content: postContentSchema,
   coverImage: imageUrl.optional(),
-  publishedAt: z.string().datetime().optional().nullable(),
+  publishedAt: z.iso.datetime().optional().nullable(),
   status: marketingStatusSchema.default("draft"),
 });
 
-export const postUpdateSchema = postSchema.partial();
+export const postUpdateSchema = partialUpdate(postSchema);
 
 // ── Productos ────────────────────────────────────────────────────────
 
@@ -72,12 +95,12 @@ export const productSchema = z.object({
   price: priceSchema,
   compareAtPrice: priceSchema.nullable().optional(),
   images: z.array(imageUrl).max(10).default([]),
-  categoryId: z.string().uuid().nullable().optional(),
+  categoryId: z.uuid().nullable().optional(),
   status: marketingStatusSchema.default("draft"),
   sortOrder: z.coerce.number().int().min(0).default(0),
 });
 
-export const productUpdateSchema = productSchema.partial();
+export const productUpdateSchema = partialUpdate(productSchema);
 
 // ── Categorías ───────────────────────────────────────────────────────
 
@@ -87,7 +110,7 @@ export const categorySchema = z.object({
   sortOrder: z.coerce.number().int().min(0).default(0),
 });
 
-export const categoryUpdateSchema = categorySchema.partial();
+export const categoryUpdateSchema = partialUpdate(categorySchema);
 
 // ── Settings ─────────────────────────────────────────────────────────
 
@@ -121,6 +144,9 @@ export const settingsSchema = z.object({
     .optional(),
   brand_logo_url: imageUrl.optional(), // "" = sin logo (imageUrl ya acepta vacío)
 });
+
+/** PATCH de settings: solo las keys enviadas (sin defaults inyectados). */
+export const settingsUpdateSchema = partialUpdate(settingsSchema);
 
 export const settingsKeySchema = z
   .string()

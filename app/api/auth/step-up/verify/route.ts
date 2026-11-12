@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     const parsedBody = stepUpVerifySchema.safeParse(await request.json().catch(() => null));
     if (!parsedBody.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsedBody.error.errors },
+        { error: "Datos inválidos", details: parsedBody.error.issues },
         { status: 400 }
       );
     }

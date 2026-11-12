@@ -55,7 +55,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: "Query inválida", details: error.errors },
+        { error: "Query inválida", details: error.issues },
         { status: 400 }
       );
     }
@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
           error: tooBig
             ? "El archivo supera el límite de 4 MB"
             : "Tipo de archivo no permitido (jpeg/png/webp/avif/gif)",
-          details: parsed.error.errors,
+          details: parsed.error.issues,
         },
         { status: tooBig ? 413 : 400 }
       );

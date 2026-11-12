@@ -1,13 +1,11 @@
 {
   "status": "pass",
-  "last_validated": "2026-11-10T20:15:22.338Z",
-  "gates_passed": 22,
+  "last_validated": "2026-11-11T15:27:53.964Z",
+  "gates_passed": 23,
   "gates_failed": 0,
-  "gates_warning": 1,
+  "gates_warning": 0,
   "failed_gates": [],
-  "warning_gates": [
-    "env_vars"
-  ],
+  "warning_gates": [],
   "risk_level": "LOW",
   "gates_run": [
     "typecheck",
@@ -35,5 +33,5 @@
     "loop_metrics"
   ],
   "test_coverage_delta": null,
-  "message": "⚠️ All 22 gates passed, 1 warning(s): [env_vars] Env Vars"
+  "message": "✅ All 23 gates passed."
 }

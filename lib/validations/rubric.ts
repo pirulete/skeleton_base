@@ -70,15 +70,15 @@ export const rubricIdParamsSchema = z.object({
 });
 
 export const evaluationCreateSchema = z.object({
-  subjectId: z.string().uuid("subjectId debe ser un uuid"),
-  rubricId: z.string().uuid("rubricId debe ser un uuid"),
+  subjectId: z.uuid("subjectId debe ser un uuid"),
+  rubricId: z.uuid("rubricId debe ser un uuid"),
 });
 
 export type EvaluationCreateInput = z.infer<typeof evaluationCreateSchema>;
 
 const scoreEntrySchema = z.object({
-  criteriaId: z.string().uuid("criteriaId debe ser un uuid"),
-  levelId: z.string().uuid("levelId debe ser un uuid"),
+  criteriaId: z.uuid("criteriaId debe ser un uuid"),
+  levelId: z.uuid("levelId debe ser un uuid"),
   comment: z.string().max(2000).nullable().optional(),
 });
 
@@ -94,20 +94,20 @@ export const evaluationListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
   status: z.enum(EVALUATION_STATUSES).optional(),
-  subjectId: z.string().uuid("subjectId debe ser un uuid").optional(),
-  rubricId: z.string().uuid("rubricId debe ser un uuid").optional(),
+  subjectId: z.uuid("subjectId debe ser un uuid").optional(),
+  rubricId: z.uuid("rubricId debe ser un uuid").optional(),
 });
 
 /** GET /api/admin/evaluations/series — ambos filtros obligatorios (§7.1). */
 export const evaluationSeriesQuerySchema = z.object({
-  subjectId: z.string().uuid("subjectId debe ser un uuid"),
-  rubricId: z.string().uuid("rubricId debe ser un uuid"),
+  subjectId: z.uuid("subjectId debe ser un uuid"),
+  rubricId: z.uuid("rubricId debe ser un uuid"),
 });
 
 /** GET /api/admin/evaluations/coverage — rubricId opcional (soft-block D6). */
 export const evaluationCoverageQuerySchema = z.object({
-  subjectId: z.string().uuid("subjectId debe ser un uuid"),
-  rubricId: z.string().uuid("rubricId debe ser un uuid").optional(),
+  subjectId: z.uuid("subjectId debe ser un uuid"),
+  rubricId: z.uuid("rubricId debe ser un uuid").optional(),
 });
 
 /** GET /api/user/evaluations — paginación del sujeto (ND-6). */

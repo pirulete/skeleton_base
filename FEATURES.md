@@ -1,5 +1,47 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Migración Zod v3 → v4 (cierre del único CVE high restante) — 2026-11-11
+
+> status: released
+> release: v0.2
+> date: 2026-11-11
+> change_id: 2026-11-11-zod-v4-migration
+> module: infra
+> tags: [deps, security, migration, api, zod]
+
+### Problema
+
+El único `high` restante del audit era **CVE-2023-54404** (GHSA-mrhx-c7xc-m3w5, zod < 4.6.6, DoS con colecciones oversized), waived vía `pnpm.auditConfig.ignoreCves` en `package.json` desde el lote de CVEs del 2026-11-08. El parche solo existe en zod v4 ⇒ exige migración con breaking changes. El proyecto estaba en `zod: 3.25.76` (API v3) con 82 archivos importando `"zod"` y 0 imports de `zod/v4`.
+
+### Solución Implementada
+
+- **Fase A (dual-compat)**: codemod `error.errors` → `error.issues` en **89 accesos / 60 archivos** (58 route handlers + 2 componentes admin). En v4 `ZodError.errors` fue eliminado (retorna `undefined` silencioso); `.issues` es el campo canónico en v3 y v4 → el rename es unificado sin cambio de comportamiento.
+- **Fase B**: `package.json` → `"zod": "4.6.7"` (pin exacto) + **eliminación del bloque `pnpm.auditConfig.ignoreCves`**; lockfile regenerado (0 referencias a zod@3, dedupe a 4.6.7); comentario del waiver actualizado en `lib/modules/harness/gates.js`; test del waiver en `tests/unit/harness-gates.test.ts` reemplazado por **guard invertido** (aserta que el waiver NO está declarado, con `?? []` para evitar el pitfall de `expect(undefined).not.toContain`).
+- **Deprecados**: 18×`z.uuid()` + 1×`z.iso.datetime()` migrados. **4 intactos por decisión O4** (3×`.email()` + 1×`.url()`): van encadenados con `.trim()`/`.toLowerCase()`/`.max()`/`.refine()` — sanitización load-bearing en auth/marketing; un `z.email()` top-level la rompería. Siguen funcionando verificados en 4.6.7 → deuda conocida.
+- **O6 (hallazgo sistémico del bump)**: v4 cambió `.partial()` — ahora **inyecta los `.default()` de keys ausentes** (v3 los anulaba) → los 5 PATCH de marketing escribirían defaults no pedidos (despublicar páginas con `status:"draft"`, borrar `navLinks/footerLinks` en settings) vía Drizzle `.set({...data})`. **Resolución**: helper `partialUpdate()` en `lib/marketing/schemas/entities.ts` que quita `ZodDefault` del shape antes de `.partial()` — los 5 `*UpdateSchema` (page/post/product/category/settings) lo usan como único punto de verdad; el handler settings consume el nuevo `settingsUpdateSchema`.
+- **Sin cambios de contrato**: RMM **L2** intacto (cero rutas/verbos/estatus nuevos); `lib/api-docs/spec.ts` sin tocar (`details` no estaba documentado ni consumido); sin DB, sin env vars, sin endpoints nuevos, sin tocar guards/auth.
+
+### Archivos Modificados
+
+- `package.json` (zod 4.6.7 + −`pnpm.auditConfig`), `pnpm-lock.yaml`
+- 60 archivos con rename `error.errors`→`error.issues` (58 en `app/api/**`, 2 en `components/admin/**`)
+- `lib/marketing/schemas/entities.ts` (helper `partialUpdate` + 5 `*UpdateSchema` + `settingsUpdateSchema` + 19 deprecados)
+- `app/api/admin/marketing/settings/route.ts` (consume `settingsUpdateSchema`)
+- `lib/modules/harness/gates.js` (comentario waiver), `tests/unit/harness-gates.test.ts` (guard invertido)
+- `tests/unit/i18n/translations-schema.test.ts` (bloque D1: `value` obligatoria)
+- Nuevos: `tests/unit/zod-v4-regression-guard.test.ts`, `tests/unit/zod-error-contract.test.ts`, `tests/api/contract/validation-error-shape.spec.ts`
+
+### Tests
+
+- **Nuevos**: `zod-v4-regression-guard.test.ts` (guard anti-regresión — falla si reaparece `error.errors` en el repo), `zod-error-contract.test.ts` (25 tests del contrato shape de `ZodError.issues`), `tests/api/contract/validation-error-shape.spec.ts` (shape del 400 en 3 orígenes; auto-skip sin server/`DATABASE_URL`), bloque O6 en `marketing/schemas.test.ts` (PATCH no inyecta defaults / CREATE sí), guard waiver invertido.
+- **Verificación**: `tsc --noEmit` 0 · `lint` 0 errors · unit **1342✅ / 0❌ / 12 skipped** (skipped = suites condicionales a `DATABASE_URL`, preexistentes) · `pnpm audit --audit-level=high` → **exit 0 sin high** (el único high era este CVE) · greps: `error.errors`=0, `ignoreCves`=0, `zod@3`=0.
+- La sesión paralela `/fix-problems` (`2026-11-11-fix-zodv4-port`) aportó integrados los contract tests de i18n/user/galleries; la colisión de escritura en O6 se resolvió unificando al patrón `partialUpdate()` (technical-design §14).
+
+### Pendientes
+
+- 4 métodos deprecated intactos (3×`.email()`, 1×`.url()`) — migración a `z.email()`/`z.url()` con re-encadenado de sanitización, como deuda follow-up (no bloquea: funcionan en 4.6.7).
+
+
 ## ✨ Harness: mutation testing (Stryker) para lógica pura de alto riesgo — 2026-11-09
 
 > status: released

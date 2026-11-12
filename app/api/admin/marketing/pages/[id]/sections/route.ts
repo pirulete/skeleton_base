@@ -28,7 +28,7 @@ const createSectionSchema = z.object({
 });
 
 const reorderSchema = z.object({
-  sectionIds: z.array(z.string().uuid()).min(1, 'Lista de secciones requerida'),
+  sectionIds: z.array(z.uuid()).min(1, 'Lista de secciones requerida'),
 });
 
 /**
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ section, ...(draft ? { draft: true } : {}) }, { status: 201 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[admin/marketing/sections] Error en POST:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
@@ -162,7 +162,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ sections, ...(draft ? { draft: true } : {}) }, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[admin/marketing/sections] Error en PUT:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

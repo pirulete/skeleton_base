@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ revalidated: tags }, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[admin/marketing/revalidate] Error en POST:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

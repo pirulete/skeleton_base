@@ -105,7 +105,7 @@ export function RubricFormDialog({
   const save = async () => {
     const parsed = rubricCreateSchema.safeParse({ title, criteria });
     if (!parsed.success) {
-      toast.error(parsed.error.errors[0]?.message ?? "Datos inválidos");
+      toast.error(parsed.error.issues[0]?.message ?? "Datos inválidos");
       return;
     }
     setSaving(true);

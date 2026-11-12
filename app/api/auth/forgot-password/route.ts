@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     return NextResponse.json({ error: "Error al restablecer contraseña" }, { status: 500 });
   }

@@ -49,7 +49,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     );
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[user/notifications/[id]] Error en PATCH:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
@@ -89,7 +89,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     );
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[user/notifications/[id]] Error en DELETE:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

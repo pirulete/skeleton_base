@@ -57,7 +57,7 @@ export async function PUT(request: NextRequest) {
     );
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.errors },
+        { error: "Datos inválidos", details: parsed.error.issues },
         { status: 400 }
       );
     }
@@ -79,7 +79,7 @@ export async function PUT(request: NextRequest) {
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: error.errors },
+        { error: "Datos inválidos", details: error.issues },
         { status: 400 }
       );
     }

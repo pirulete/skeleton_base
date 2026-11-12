@@ -25,7 +25,7 @@ export async function PATCH(
     const parsed = updateTermSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.errors },
+        { error: "Datos inválidos", details: parsed.error.issues },
         { status: 400 }
       );
     }

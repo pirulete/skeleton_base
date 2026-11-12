@@ -24,7 +24,7 @@ export async function GET(_request: NextRequest, { params }: { params: RoutePara
     const { id } = await params;
     const parsedParams = rubricIdParamsSchema.safeParse({ id });
     if (!parsedParams.success) {
-      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.issues }, { status: 400 });
     }
 
     const detail = await getEvaluationById(id);
@@ -55,14 +55,14 @@ export async function PATCH(request: NextRequest, { params }: { params: RoutePar
     const { id } = await params;
     const parsedParams = rubricIdParamsSchema.safeParse({ id });
     if (!parsedParams.success) {
-      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.issues }, { status: 400 });
     }
 
     const body = await request.json().catch(() => null);
     const parsed = evaluationSaveSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.errors },
+        { error: "Datos inválidos", details: parsed.error.issues },
         { status: 400 }
       );
     }
@@ -112,7 +112,7 @@ export async function PATCH(request: NextRequest, { params }: { params: RoutePar
     return NextResponse.json({ evaluation: updated }, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[admin/evaluations/[id]] Error en PATCH:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

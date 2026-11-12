@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: RouteParam
     const { id } = await params;
     const parsedParams = rubricIdParamsSchema.safeParse({ id });
     if (!parsedParams.success) {
-      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.issues }, { status: 400 });
     }
 
     const detail = await getEvaluationById(id);

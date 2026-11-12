@@ -102,7 +102,7 @@ export function GalleryList({
   const create = async () => {
     const parsed = galleryCreateSchema.safeParse({ key, name, description: description || null });
     if (!parsed.success) {
-      toast.error(parsed.error.errors[0]?.message ?? "Datos inválidos");
+      toast.error(parsed.error.issues[0]?.message ?? "Datos inválidos");
       return;
     }
     setSaving(true);

@@ -40,7 +40,7 @@ async function guardFor(rawType: unknown) {
 
 function zodResponse(error: z.ZodError) {
   return NextResponse.json(
-    { error: "Datos inválidos", details: error.errors },
+    { error: "Datos inválidos", details: error.issues },
     { status: 400 },
   );
 }

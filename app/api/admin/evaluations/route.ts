@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ evaluations, total }, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Query inválida", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Query inválida", details: error.issues }, { status: 400 });
     }
     console.error("[admin/evaluations] Error en GET:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
     const parsed = evaluationCreateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Datos inválidos", details: parsed.error.errors },
+        { error: "Datos inválidos", details: parsed.error.issues },
         { status: 400 }
       );
     }

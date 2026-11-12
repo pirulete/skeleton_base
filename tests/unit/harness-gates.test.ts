@@ -115,18 +115,14 @@ describe("pipefail — semántica real (anti-regresión del patrón)", () => {
   });
 });
 
-// ── A2: waiver time-boxed de zod (CVE-2023-54404) ─────────────────────────────
-describe("waiver de zod (A2) — caducidad enforced", () => {
-  const WAIVER_EXPIRY = new Date("2026-12-31T23:59:59Z");
-
-  it("el waiver sigue declarado (visible y auditable en el diff)", () => {
-    expect(PKG.pnpm?.auditConfig?.ignoreCves).toContain("CVE-2023-54404");
-  });
-
-  it("el waiver NO ha caducado (2026-12-31)", () => {
-    // Si este test falla: migrar zod v3→v4 (/ship-feature propio) o renovar el
-    // waiver con justificación documentada. No extenderlo sin análisis.
-    expect(new Date() < WAIVER_EXPIRY).toBe(true);
+// ── A2: waiver de zod (CVE-2023-54404) — ELIMINADO con la migración a 4.6.7 ────
+// Guard invertido: el waiver ya no existe en package.json (migración completada
+// 2026-11-11). Si este test falla, alguien re-introdujo ignoreCves → justificar.
+describe("waiver de zod (A2) — eliminado (migrado a zod 4.6.7)", () => {
+  it("el waiver de zod NO está declarado (migrado a 4.6.7)", () => {
+    // Guardia `?? []`: si el bloque `pnpm` desapareció del package.json,
+    // expect(undefined).not.toContain() FALLA en Jest (pitfall O5).
+    expect(PKG.pnpm?.auditConfig?.ignoreCves ?? []).not.toContain("CVE-2023-54404");
   });
 });
 

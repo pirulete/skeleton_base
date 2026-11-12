@@ -88,7 +88,7 @@ export async function PUT(request: NextRequest) {
     );
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Datos inválidos", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
     console.error("[admin/notifications/settings] Error en PUT:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });

@@ -8,7 +8,7 @@ import { z } from "zod";
 export const auditListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
-  actorId: z.string().uuid().optional(),
+  actorId: z.uuid().optional(),
   action: z.string().min(1).max(50).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),

@@ -8,7 +8,7 @@ import { z } from "zod";
 export const sessionListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
-  userId: z.string().uuid().optional(),
+  userId: z.uuid().optional(),
   /** active ⇒ expiresAt > now(); all ⇒ sin filtro de expiración. */
   status: z.enum(["active", "all"]).default("active"),
 });
@@ -20,12 +20,12 @@ export const sessionSettingsSchema = z.object({
 
 /** Params de ruta [id] (uuid) — malformado ⇒ 400 (no 500 de PG). */
 export const sessionIdParamsSchema = z.object({
-  id: z.string().uuid("id debe ser un uuid válido"),
+  id: z.uuid("id debe ser un uuid válido"),
 });
 
 /** Params de ruta [userId] (uuid) para revoke por usuario. */
 export const sessionUserIdParamsSchema = z.object({
-  userId: z.string().uuid("userId debe ser un uuid válido"),
+  userId: z.uuid("userId debe ser un uuid válido"),
 });
 
 export type SessionListQueryInput = z.infer<typeof sessionListQuerySchema>;

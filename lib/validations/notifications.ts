@@ -46,7 +46,7 @@ export const notificationQuerySchema = z.object({
 
 /** PATCH /api/user/notifications — batch mark-read. */
 export const markReadSchema = z.object({
-  ids: z.array(z.string().uuid()).max(100).optional(),
+  ids: z.array(z.uuid()).max(100).optional(),
   read: z.boolean().default(true),
 });
 
@@ -57,7 +57,7 @@ export const markSingleReadSchema = z.object({
 
 /** Params de ruta [id] (uuid). */
 export const notificationIdParamsSchema = z.object({
-  id: z.string().uuid("id debe ser un uuid válido"),
+  id: z.uuid("id debe ser un uuid válido"),
 });
 
 /** PUT /api/user/notifications/preferences — toggle canal/categoría. */

@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, { params }: { params: RoutePara
     const { id } = await params;
     const parsedParams = rubricIdParamsSchema.safeParse({ id });
     if (!parsedParams.success) {
-      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Datos inválidos", details: parsedParams.error.issues }, { status: 400 });
     }
 
     const result = await publishEvaluation(session!.user.id, id);

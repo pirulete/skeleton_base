@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       rubricId: searchParams.get("rubricId") ?? undefined,
     });
     if (!parsed.success) {
-      return NextResponse.json({ error: "Query inválida", details: parsed.error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Query inválida", details: parsed.error.issues }, { status: 400 });
     }
     const { subjectId, rubricId } = parsed.data;
 
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(coverage, { status: 200 });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json({ error: "Query inválida", details: error.errors }, { status: 400 });
+      return NextResponse.json({ error: "Query inválida", details: error.issues }, { status: 400 });
     }
     console.error("[admin/evaluations/coverage] Error en GET:", error);
     return NextResponse.json({ error: "Error interno del servidor" }, { status: 500 });
