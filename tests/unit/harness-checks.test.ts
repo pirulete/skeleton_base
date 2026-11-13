@@ -6,6 +6,7 @@ import jestConfig from "../../jest.config.js";
 import {
   checkFeaturesFiles,
   expandBraces,
+  latestEntryLines,
 } from "@/lib/modules/harness/checks/features";
 
 /**
@@ -161,5 +162,68 @@ describe("FL5 — política de timeouts del unit (SQL real bajo presión)", () =
     // pre-flight de cualquier workflow.
     const pkg = JSON.parse(fs.readFileSync("package.json", "utf-8"));
     expect(pkg.scripts["test:unit"]).toContain("--runInBand");
+  });
+});
+
+// ── H7 — el checker solo evalúa la ENTRADA ACTIVA (fix-features-entrada-actual) ──
+// Antes evaluaba TODO FEATURES.md: las entradas históricas siguen referenciando
+// archivos que un cambio posterior eliminó (p.ej. `admin-nav.tsx` absorbido en la
+// homologación visual) → "missing" permanente que crecía con cada eliminación.
+describe("H7 — features_check evalúa solo la entrada más reciente", () => {
+  const writeFeatures = (dir: string, body: string) =>
+    fs.writeFileSync(path.join(dir, "FEATURES.md"), `# FEATURES\n${body}`);
+
+  it("devuelve el bloque desde la primera entrada hasta la siguiente", () => {
+    const lines = latestEntryLines(
+      "# cabecera\n## Primera (activa)\nlinea A\n## Segunda (vieja)\nlinea B\n",
+    );
+    expect(lines.join("\n")).toBe("## Primera (activa)\nlinea A");
+  });
+
+  it("sin entradas `## ` devuelve todo el contenido (comportamiento previo)", () => {
+    const lines = latestEntryLines("# solo cabecera\nsin entradas\n");
+    expect(lines).toHaveLength(3);
+  });
+
+  it("NO reporta refs de entradas viejas que apuntan a archivos ya eliminados", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "h7-ok-"));
+    try {
+      fs.mkdirSync(path.join(dir, "lib"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "lib", "ok.ts"), "");
+      writeFeatures(
+        dir,
+        [
+          "## Cambio nuevo\nref viva: `lib/ok.ts`",
+          "## Cambio viejo\nref eliminada: `lib/admin-nav-ya-no-existe.tsx`",
+        ].join("\n"),
+      );
+      const result = checkFeaturesFiles(dir);
+      expect(result.passed).toBe(true);
+      expect(result.output).toContain("all exist");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("SÍ reporta una ref rota dentro de la entrada ACTIVA (no pierde detección)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "h7-fail-"));
+    try {
+      fs.mkdirSync(path.join(dir, "lib"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "lib", "ok.ts"), "");
+      writeFeatures(
+        dir,
+        [
+          "## Cambio nuevo\nref viva: `lib/ok.ts`\nref rota: `lib/no-existe.ts`",
+          "## Cambio viejo\nref histórica: `lib/tampoco-existe.ts`",
+        ].join("\n"),
+      );
+      const result = checkFeaturesFiles(dir);
+      expect(result.passed).toBe(false);
+      // solo la de la entrada activa; la histórica NO debe aparecer
+      expect(result.output).toContain("lib/no-existe.ts");
+      expect(result.output).not.toContain("lib/tampoco-existe.ts");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
