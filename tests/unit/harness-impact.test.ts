@@ -174,12 +174,21 @@ describe("parseArgs + resolveImpactPaths", () => {
     expect(r.paths).toEqual([]);
   });
 
-  it('resolveImpactPaths("auto") → paths del git (o warning si el diff está vacío)', () => {
+  it('resolveImpactPaths("auto") → usa una base EXISTENTE (cadena origin/main → main)', () => {
     const r = resolveImpactPaths("auto");
-    expect(r.source).toContain("auto base");
-    // En este repo hay cambios sin commitear → paths; si no los hay → warning.
-    if (r.paths.length === 0) expect(r.warning).toContain("diff vacío");
-    else expect(r.warning).toBeNull();
+    // Este repo no tiene remoto: la cadena cae a `main` (antes: origin/main
+    // inexistente → siempre "diff vacío" y el flag inútil).
+    expect(r.source).toMatch(/^auto base (origin\/main|main)$/);
+    // Sin remoto ni main el warning sería "sin base de diff"; con `main` el
+    // diff cae al staged/unstaged (flujo real de trabajo local).
+    if (r.warning) expect(r.warning).toContain("diff vacío");
+    else expect(r.paths.length).toBeGreaterThan(0);
+  });
+
+  it("--risk-base-ref con un ref inexistente → fail-closed con warning", () => {
+    const r = resolveImpactPaths("auto", "rama-que-no-existe");
+    expect(r.paths).toEqual([]);
+    expect(r.warning).toContain("sin base de diff");
   });
 
   it("change_id inexistente → fail-closed con warning (nunca 0 gates)", () => {
