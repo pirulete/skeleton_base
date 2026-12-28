@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-11-11T15:27:53.961Z",
-  "sha": "0c48997c2a6e3163228c4577be60784cacacee1b",
+  "timestamp": "2026-12-28T13:05:31.969Z",
+  "sha": "f19c8a9aac57c70748920b18fb7616f72e6c3037",
   "env": "local",
   "riskLevel": "LOW",
   "most_sensitive_file": null,
@@ -10,65 +10,73 @@
       "status": "pass",
       "command": "npx tsc --noEmit",
       "exitCode": 0,
-      "durationMs": 5776,
+      "durationMs": 7413,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "lint": {
       "status": "pass",
       "command": "pnpm run lint",
       "exitCode": 0,
-      "durationMs": 13015,
+      "durationMs": 15423,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "unit_tests": {
       "status": "pass",
       "command": "bash -c 'set -o pipefail; pnpm run test:unit 2>&1 | tail -40'",
       "exitCode": 0,
-      "durationMs": 21305,
+      "durationMs": 30563,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "api_tests": {
       "status": "pass",
-      "command": "bash -c 'set -o pipefail; npx playwright test tests/api/ --reporter=list 2>&1 | tail -30'",
+      "command": "bash -c 'set -o pipefail; node scripts/db-latency.js; rc=$?; if [ $rc -eq 3 ]; then echo \"⚠️ [api_tests] DB degradada (ver [db-latency] arriba) — suite saltada con warning; CI ejecuta tests/api/ como señal independiente\"; exit 0; elif [ $rc -ne 0 ]; then exit $rc; fi; npx playwright test tests/api/ --reporter=list 2>&1 | tail -30'",
       "exitCode": 0,
-      "durationMs": 4310,
+      "durationMs": 23385,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "e2e_tests": {
       "status": "pass",
       "command": "bash -c 'set -o pipefail; npx playwright test tests/e2e/ --reporter=list 2>&1 | tail -30'",
       "exitCode": 0,
-      "durationMs": 7849,
+      "durationMs": 23661,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "build": {
       "status": "pass",
       "command": "npx next build",
       "exitCode": 0,
-      "durationMs": 11096,
+      "durationMs": 12013,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "secrets": {
       "status": "pass",
       "command": "bash -c 'set -o pipefail; pnpm run security:secrets 2>&1 | tail -20'",
       "exitCode": 0,
-      "durationMs": 1114,
+      "durationMs": 1289,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "sast": {
       "status": "pass",
       "command": "pnpm run security:sast 2>&1 && echo '---JSON-REPORT---' && cat .validation/semgrep-report.json",
       "exitCode": 0,
-      "durationMs": 15029,
+      "durationMs": 21439,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "api_integration": {
       "status": "pass",
@@ -76,31 +84,35 @@
       "exitCode": 0,
       "durationMs": 86,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "code_review": {
       "status": "pass",
       "command": "node scripts/ocr-review.js 2>&1",
       "exitCode": 0,
-      "durationMs": 78,
+      "durationMs": 97,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "audit_deps": {
       "status": "pass",
       "command": "bash -c 'set -o pipefail; pnpm run security:deps 2>&1 | tail -30'",
       "exitCode": 0,
-      "durationMs": 4185,
+      "durationMs": 5145,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "env_vars": {
       "status": "pass",
       "command": "node scripts/check-env-vars.js 2>&1",
       "exitCode": 0,
-      "durationMs": 139,
+      "durationMs": 159,
       "testCount": null,
-      "testDelta": null
+      "testDelta": null,
+      "cached": false
     },
     "features_check": {
       "status": "pass",
