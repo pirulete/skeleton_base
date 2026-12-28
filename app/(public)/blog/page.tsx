@@ -36,7 +36,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BlogPage() {
   const locale = await getLocale()
   const t = getDictionary(locale)
-  const posts = await getCachedPosts(20, locale)
+  // Fallback defensivo (Fase 1.3): DB caída → empty state en vez de 500.
+  let posts: Awaited<ReturnType<typeof getCachedPosts>> = []
+  try {
+    posts = await getCachedPosts(20, locale)
+  } catch (error) {
+    console.error("[public] blog no disponible (DB caída):", error)
+  }
 
   return (
     <Section>

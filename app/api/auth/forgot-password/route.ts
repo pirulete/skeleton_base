@@ -1,22 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getUserByEmail, updateUserPassword, updateStatus, createEmailVerification, resetFailedAttempts } from "@/lib/db/queries";
-import { deleteUserSessions } from "@/lib/db/session-audit-queries";
-import bcrypt from "bcryptjs";
+import { getUserByEmail, createEmailVerification } from "@/lib/db/queries";
 import { sendVerificationEmail } from "@/lib/email/send-verification";
-import { emailSchema } from "@/lib/auth/schemas";
+import { forgotPasswordSchema } from "@/lib/auth/schemas";
 import { checkAuthRateLimit } from "@/lib/rate-limit";
 
-const passwordSchema = z.string().min(8, "La contraseña debe tener al menos 8 caracteres");
-
-const forgotPasswordSchema = z.object({
-  email: emailSchema,
-  newPassword: passwordSchema,
-  confirmPassword: z.string()
-}).refine((data) => data.newPassword === data.confirmPassword, {
-  message: "Las contraseñas no coinciden",
-  path: ["confirmPassword"],
-});
+// Contrato email-only: forgot-password SOLO solicita el código.
+// NO acepta contraseñas — la mutación de contraseña vive exclusivamente en
+// reset-password (que exige y valida el código). `.strict()` rechaza campos
+// extra (p. ej. newPassword) para evitar el account takeover por POST directo
+// (fix Fase 0.1: el contrato anterior cambiaba la contraseña con solo el email).
 
 function generateVerificationCode(): string {
   return Math.floor(100000 + Math.random() * 900000).toString();
@@ -35,45 +28,28 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validatedData = forgotPasswordSchema.parse(body);
 
-    // 1. Validar que el usuario existe
+    // 1. Validar que el usuario existe (sin revelar la existencia — anti-enumeración)
     const user = await getUserByEmail(validatedData.email);
-    if (!user) {
-      // Prevención de enumeración de usuarios: devolvemos éxito falso
-      return NextResponse.json({ success: true, message: "Si el correo existe, se enviaron instrucciones." }, { status: 200 });
-    }
-    console.log("[auth] Intentando cambiar contraseña para user:", validatedData.email);
 
-    // 2. Hashear nueva contraseña y actualizar usuario a TEMPORARY
-    const hashedPassword = await bcrypt.hash(validatedData.newPassword, 10);
-    await updateUserPassword(validatedData.email, hashedPassword);
-    await updateStatus(validatedData.email, "TEMPORARY"); // Requiere re-verificación de email
-    await resetFailedAttempts(validatedData.email);
+    if (user) {
+      // 2. Generar código y enviar email. NO cambia contraseña ni estado aquí.
+      const verificationCode = generateVerificationCode();
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      await createEmailVerification(validatedData.email, verificationCode, expiresAt);
 
-    // 3. Borrar sesiones activas antiguas por seguridad
-    if (user.id) {
-      await deleteUserSessions(user.id);
+      await sendVerificationEmail(validatedData.email, verificationCode, user.firstName || undefined);
     }
 
-    // 4. Generar código y enviar email de verificación
-    const verificationCode = generateVerificationCode();
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    await createEmailVerification(validatedData.email, verificationCode, expiresAt);
-
-    const firstName = user.firstName || "";
-    await sendVerificationEmail(validatedData.email, verificationCode, firstName);
-
-    // D6 (anti-enumeración): ambos caminos responden el MISMO 200 genérico.
-    // El message diferenciado del camino existente ("Contraseña actualizada…")
-    // era un oráculo de enumeración residual — unificado aquí.
+    // D6 (anti-enumeración): SIEMPRE el mismo 200 genérico, con o sin usuario.
     return NextResponse.json({
       success: true,
       message: "Si el correo existe, se enviaron instrucciones.",
     }, { status: 200 });
-
   } catch (error) {
     if (error instanceof z.ZodError) {
       return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
-    return NextResponse.json({ error: "Error al restablecer contraseña" }, { status: 500 });
+    console.error("[auth] Error al solicitar restablecimiento de contraseña:", error);
+    return NextResponse.json({ error: "Error al solicitar restablecimiento de contraseña" }, { status: 500 });
   }
 }

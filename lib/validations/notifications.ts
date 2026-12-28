@@ -73,6 +73,40 @@ export const adminNotificationSettingsSchema = z.object({
   inboxEnabled: z.boolean().optional(),
 });
 
+/** POST /api/admin/notifications/broadcast — envío manual desde el back-office. */
+export const broadcastSchema = z
+  .object({
+    title: z.string().trim().min(1, "El título es requerido").max(255),
+    body: z.string().trim().max(1000).optional(),
+    type: z.enum(["info", "success", "warning", "error", "action"]).default("info"),
+    category: z.enum(notificationCategoryValues).default("custom"),
+    priority: z.enum(["P1", "P2", "P3"]).default("P2"),
+    ctaUrl: z.string().trim().max(500).optional(),
+    ctaLabel: z.string().trim().max(50).optional(),
+    /** Modo 1:1 / grupo → inbox + push para esos usuarios (1..100). */
+    targetUserIds: z.array(z.uuid()).min(1).max(100).optional(),
+    /** Modo 1:1 / grupo por email — evita exigir `users.manage` al picker. */
+    targetEmails: z.array(z.string().trim().email().toLowerCase()).min(1).max(100).optional(),
+    /** Modo masivo → solo push a todas las suscripciones activas (sin filas inbox). */
+    scope: z.enum(["subscribers"]).optional(),
+  })
+  .refine(
+    (data) =>
+      Boolean(data.targetUserIds?.length) ||
+      Boolean(data.targetEmails?.length) ||
+      data.scope === "subscribers",
+    {
+      message: "Indica targetUserIds, targetEmails o scope: 'subscribers'",
+      path: ["targetUserIds"],
+    }
+  );
+
+/** GET /api/admin/notifications/recent — listado cross-user del back-office. */
+export const adminNotificationListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
 export type SubscribeInput = z.infer<typeof subscribeSchema>;
 export type UnsubscribeInput = z.infer<typeof unsubscribeSchema>;
 export type ClickInput = z.infer<typeof clickSchema>;
@@ -80,3 +114,5 @@ export type NotificationQueryInput = z.infer<typeof notificationQuerySchema>;
 export type MarkReadInput = z.infer<typeof markReadSchema>;
 export type PreferenceInput = z.infer<typeof preferenceSchema>;
 export type AdminNotificationSettingsInput = z.infer<typeof adminNotificationSettingsSchema>;
+export type BroadcastInput = z.infer<typeof broadcastSchema>;
+export type AdminNotificationListQueryInput = z.infer<typeof adminNotificationListQuerySchema>;

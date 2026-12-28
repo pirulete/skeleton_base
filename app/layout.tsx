@@ -4,6 +4,7 @@ import './globals.css'
 import { Toaster } from "sonner"
 import { getLocale } from "@/lib/i18n/server"
 import { ogLocale } from "@/lib/i18n/seo"
+import { ThemeProvider } from "@/components/layout/theme-provider"
 
 const inter = Inter({
   subsets: ["latin"],
@@ -26,7 +27,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
+  // Fase 4: un color por preferencia del SO (la barra del navegador acompaña
+  // al tema aunque el usuario elija en el toggle).
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#171717' },
+  ],
 }
 
 export default async function RootLayout({
@@ -36,10 +42,14 @@ export default async function RootLayout({
 }>) {
   const locale = await getLocale()
   return (
-    <html lang={locale}>
+    // suppressHydrationWarning: next-themes resuelve `class="dark|light"` en
+    // el cliente (Fase 4) — el atributo no debe cascar el hydration.
+    <html lang={locale} suppressHydrationWarning>
       <body className={`${inter.variable} font-sans antialiased`}>
-        <Toaster position="top-right" richColors />
-        {children}
+        <ThemeProvider>
+          <Toaster position="top-right" richColors />
+          {children}
+        </ThemeProvider>
       </body>
     </html>
   )

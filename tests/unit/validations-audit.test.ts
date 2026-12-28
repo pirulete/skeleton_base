@@ -52,3 +52,50 @@ describe("auditListQuerySchema", () => {
     expect(auditListQuerySchema.safeParse({ to: "2026-13-99" }).success).toBe(false);
   });
 });
+
+describe("auditListQuerySchema — Fase 4 (category + targetUserId)", () => {
+  it("acepta los 7 ids de categoría (incluye other)", () => {
+    for (const category of [
+      "auth",
+      "security",
+      "users",
+      "content",
+      "notifications",
+      "terms",
+      "other",
+    ]) {
+      expect(auditListQuerySchema.safeParse({ category }).success).toBe(true);
+    }
+  });
+
+  it("RECHAZA categorías fuera de la taxonomía", () => {
+    expect(auditListQuerySchema.safeParse({ category: "nada" }).success).toBe(false);
+    expect(auditListQuerySchema.safeParse({ category: "" }).success).toBe(false);
+    expect(auditListQuerySchema.safeParse({ category: "AUTH" }).success).toBe(false);
+  });
+
+  it("targetUserId debe ser uuid válido", () => {
+    expect(
+      auditListQuerySchema.safeParse({
+        targetUserId: "00000000-0000-0000-0000-000000000000",
+      }).success
+    ).toBe(true);
+    expect(auditListQuerySchema.safeParse({ targetUserId: "no-uuid" }).success).toBe(false);
+  });
+
+  it("los filtros nuevos se combinan con los existentes", () => {
+    const parsed = auditListQuerySchema.safeParse({
+      action: "LOGIN",
+      category: "auth",
+      targetUserId: "00000000-0000-0000-0000-000000000000",
+      limit: "10",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.category).toBe("auth");
+      expect(parsed.data.targetUserId).toBe("00000000-0000-0000-0000-000000000000");
+      expect(parsed.data.action).toBe("LOGIN");
+      expect(parsed.data.limit).toBe(10);
+    }
+  });
+});

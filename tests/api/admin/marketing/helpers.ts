@@ -76,10 +76,23 @@ export async function signIn(ctx: APIRequestContext, email: string, password: st
   const { csrfToken } = await csrfRes.json();
   const res = await ctx.post("/api/auth/callback/credentials", {
     form: { csrfToken, email, password, redirect: "false" },
+    // Fix Fase 0.2: el callback tiene rate-limit propio por IP (bucket
+    // `credentials`, 10/h). Sin IP única, TODOS los sign-in de la suite
+    // compartirían el bucket `unknown` y reventarían con 429 a la 11ª sesión.
+    // (Playwright no acepta extraHTTPHeaders por request → `headers`.)
+    headers: { "x-forwarded-for": signInIp() },
   });
   if (!res.ok() && res.status() !== 302) {
     throw new Error(`Sign-in falló (${res.status()}) para ${email}`);
   }
+}
+
+let signInCounter = 0;
+/** IP única por sign-in (bucket de rate limit del callback, ver signIn). */
+function signInIp(): string {
+  signInCounter += 1;
+  const t = Date.now();
+  return `10.99.${(t >> 8) % 255}.${signInCounter % 255}`;
 }
 
 /** Crea un context autenticado como el usuario indicado. */

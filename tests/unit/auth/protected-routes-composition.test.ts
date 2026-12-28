@@ -53,9 +53,11 @@ describe("protected-routes composition (D13)", () => {
   it("el total de keys es la suma de marketing + base (sin colisiones)", () => {
     const marketingCount = Object.keys(marketingRouteProtection).length;
     const total = Object.keys(routeProtection).length;
-    // Base: private(3) + users(5) + audit(1) + sessions(5) + notifications(2)
-    //       + step-up(1) + admin terms(5) + user terms(2) + public terms(1) = 25
-    //       + rubrics/evaluations (Fase R: 11 admin + PDF + 2 user) = 39
-    expect(total).toBe(marketingCount + 39);
+    // Base: private(5: profile GET/PUT + avatar POST/DELETE + change-password)
+    //       + users(5) + audit(1) + sessions(5)
+    //       + notifications(5: settings GET/PUT + broadcast/recent/[id] — Fase 2.7)
+    //       + step-up(1) + admin terms(5) + user terms(2) + public terms(1) = 30
+    //       + rubrics/evaluations (Fase R: 11 admin + PDF + 2 user) = 44
+    expect(total).toBe(marketingCount + 44);
   });
 });

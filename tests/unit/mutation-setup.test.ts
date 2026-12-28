@@ -82,9 +82,10 @@ describe("deps, script y propagación", () => {
   it("los gates no escanean restos de Stryker (eslint/env-vars/file-size)", () => {
     // Un sandbox huérfano rompía lint (2 tsconfig roots), env_vars
     // (__STRYKER_ACTIVE_MUTANT__) y file-size (su schema.ts de 716 líneas).
+    // checkFileSizes vive en checks/local.js desde la extracción de Fase 3.
     expect(read("eslint.config.mjs")).toContain(".stryker-tmp/**");
     expect(read("scripts/check-env-vars.js")).toContain('".stryker-tmp"');
-    expect(read("lib/modules/harness/validate.js")).toContain('entry.name === ".stryker-tmp"');
+    expect(read("lib/modules/harness/checks/local.js")).toContain('entry.name === ".stryker-tmp"');
   });
 
   it("configs en harness-manifest.json copy (propagan a clonados)", () => {

@@ -1,12 +1,12 @@
 import { db } from "@/lib/db";
-import { notificationPreferences, notifications } from "@/lib/db/schema";
+import { notificationPreferences, notifications, users } from "@/lib/db/schema";
 import type {
   NotificationCategory,
   NotificationChannel,
   NotificationPriority,
   NotificationType,
 } from "@/lib/db/schema";
-import { and, count, eq, gte, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lt } from "drizzle-orm";
 
 export type NotificationListOptions = {
   category?: NotificationCategory;
@@ -201,4 +201,80 @@ export async function upsertNotificationPreference(
     })
     .returning();
   return row;
+}
+// ─── Back-office (Fase 2.7) ───────────────────────────────────────────────────
+
+export type AdminNotificationRow = {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  priority: NotificationPriority;
+  title: string;
+  body: string | null;
+  category: NotificationCategory;
+  read: number;
+  metadata: unknown;
+  createdAt: Date;
+  /** Join aditivo con users (O4: sin migración) — null si el usuario fue borrado. */
+  userEmail: string | null;
+  userName: string | null;
+};
+
+/**
+ * Listado cross-user para el back-office: más recientes primero, excluye
+ * soft-deleted. Invierte el join (notifications → users) para mostrar a qué
+ * usuario llegó cada notificación.
+ */
+export async function listNotificationsAdmin(opts: {
+  limit: number;
+  offset: number;
+}): Promise<{ notifications: AdminNotificationRow[]; total: number }> {
+  const whereClause = isNull(notifications.deletedAt);
+
+  const [items, totals] = await Promise.all([
+    db
+      .select({
+        id: notifications.id,
+        userId: notifications.userId,
+        type: notifications.type,
+        priority: notifications.priority,
+        title: notifications.title,
+        body: notifications.body,
+        category: notifications.category,
+        read: notifications.read,
+        metadata: notifications.metadata,
+        createdAt: notifications.createdAt,
+        userEmail: users.email,
+        userName: users.firstName,
+      })
+      .from(notifications)
+      .leftJoin(users, eq(notifications.userId, users.id))
+      .where(whereClause)
+      .orderBy(desc(notifications.createdAt), desc(notifications.id))
+      .limit(opts.limit)
+      .offset(opts.offset),
+    db.select({ value: count() }).from(notifications).where(whereClause),
+  ]);
+
+  return { notifications: items, total: totals[0]?.value ?? 0 };
+}
+
+/** Lookup por id para el borrado admin (incluye userId para la auditoría). */
+export async function getNotificationById(id: string) {
+  return await db.query.notifications.findFirst({
+    where: eq(notifications.id, id),
+    columns: { id: true, userId: true, title: true, category: true },
+  });
+}
+
+/**
+ * Borrado admin (hard delete) — el usuario receptor ya no la ve. El evento
+ * queda en audit_logs (la auditoría NUNCA participa en la transacción).
+ */
+export async function deleteNotificationAdmin(id: string) {
+  const [deleted] = await db
+    .delete(notifications)
+    .where(eq(notifications.id, id))
+    .returning({ id: notifications.id, userId: notifications.userId });
+  return deleted;
 }

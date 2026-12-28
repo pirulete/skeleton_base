@@ -1,21 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { getUserByEmail, updateUserPassword, updateStatus } from "@/lib/db/queries";
+import {
+  getUserByEmail,
+  updateUserPassword,
+  updateStatus,
+  getEmailVerification,
+  deleteEmailVerification,
+} from "@/lib/db/queries";
 import { deleteUserSessions } from "@/lib/db/session-audit-queries";
 import bcrypt from "bcryptjs";
-import { emailSchema } from "@/lib/auth/schemas";
+import { resetPasswordSchema } from "@/lib/auth/schemas";
 import { checkAuthRateLimit } from "@/lib/rate-limit";
+import { auditResetPassword, extractRequestContext } from "@/lib/audit/helpers";
 
-const passwordSchema = z.string().min(8, "La contraseña debe tener al menos 8 caracteres");
-
-const resetPasswordSchema = z.object({
-  email: emailSchema,
-  newPassword: passwordSchema,
-  confirmPassword: z.string()
-}).refine((data) => data.newPassword === data.confirmPassword, {
-  message: "Las contraseñas no coinciden",
-  path: ["confirmPassword"],
-});
+// reset-password es el ÚNICO punto que aplica la contraseña y exige el código
+// de email_verifications. Validación server-side autoritativa: si el atacante
+// hace POST directo sin código válido, no puede tomar el control de la cuenta
+// (fix anti-account-takeover Fase 0.1 — el contrato anterior solo pedía
+// email + contraseña).
 
 export async function POST(request: NextRequest) {
   try {
@@ -30,27 +32,43 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const validatedData = resetPasswordSchema.parse(body);
 
-    console.log("[auth] Iniciando restablecimiento de contraseña para:", validatedData.email);
+    // 1. Validar el código ANTES de tocar la contraseña. Un email inexistente
+    //    no tiene registro → mismo 400 genérico (anti-enumeración: no revela si
+    //    el email existe o si el código es inválido).
+    const verificationRecord = await getEmailVerification(validatedData.email, validatedData.code);
 
-    // 1. Validate user exists
-    const user = await getUserByEmail(validatedData.email);
-
-    if (!user) {
-      console.log("[auth] Email no encontrado:", validatedData.email);
-      return NextResponse.json({ error: "Error al restablecer contraseña. Inténtalo de nuevo." }, { status: 400 });
+    if (!verificationRecord) {
+      return NextResponse.json({ error: "Código inválido o expirado." }, { status: 400 });
     }
 
-    // 2. Update user status to TEMPORARY and set the new password
-    console.log("[auth] Actualizando contraseña y estado a TEMPORARY para:", validatedData.email);
+    if (new Date(verificationRecord.expiresAt) < new Date()) {
+      await deleteEmailVerification(validatedData.email);
+      return NextResponse.json({ error: "El código de verificación ha expirado." }, { status: 400 });
+    }
+
+    // 2. Validar que el usuario existe (doble check: el código válido implica
+    //    que el email existía al generarlo; protege contra usuarios borrados).
+    const user = await getUserByEmail(validatedData.email);
+    if (!user) {
+      return NextResponse.json({ error: "Código inválido o expirado." }, { status: 400 });
+    }
+
+    // 3. Hashear nueva contraseña y actualizar usuario
     const hashedPassword = await bcrypt.hash(validatedData.newPassword, 10);
     await updateUserPassword(validatedData.email, hashedPassword);
+
+    // 4. Consumir el código (uso único) y forzar re-verificación de email
+    await deleteEmailVerification(validatedData.email);
     await updateStatus(validatedData.email, 'TEMPORARY');
 
-    // 3. Delete all active sessions for the user to force re-login
-    console.log("[auth] Eliminando sesiones activas para:", validatedData.email);
+    // 5. Borrar sesiones activas antiguas por seguridad
     if (user.id) {
       await deleteUserSessions(user.id);
     }
+
+    // 6. Auditoría del reset (endpoint público autenticado por código, sin sesión)
+    const { ipAddress } = extractRequestContext(request);
+    await auditResetPassword(user.id, user.email, ipAddress);
 
     return NextResponse.json({
       success: true,
@@ -61,12 +79,9 @@ export async function POST(request: NextRequest) {
 
   } catch (error) {
     if (error instanceof z.ZodError) {
-      console.error("[auth] Validación fallida:", error.issues);
       return NextResponse.json({ error: "Datos inválidos", details: error.issues }, { status: 400 });
     }
-
-    console.error("[auth] Error no esperado:", error);
-    const errorMessage = error instanceof Error ? error.message : "Error desconocido";
-    return NextResponse.json({ error: "Error al restablecer contraseña", details: errorMessage }, { status: 500 });
+    console.error("[auth] Error al restablecer contraseña:", error);
+    return NextResponse.json({ error: "Error al restablecer contraseña" }, { status: 500 });
   }
 }

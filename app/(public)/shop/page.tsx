@@ -36,7 +36,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ShopPage() {
   const locale = await getLocale()
   const t = getDictionary(locale)
-  const products = await getCachedProducts({ locale })
+  // Fallback defensivo (Fase 1.3): DB caída → empty state en vez de 500.
+  let products: Awaited<ReturnType<typeof getCachedProducts>> = []
+  try {
+    products = await getCachedProducts({ locale })
+  } catch (error) {
+    console.error("[public] shop no disponible (DB caída):", error)
+  }
 
   return (
     <Section>

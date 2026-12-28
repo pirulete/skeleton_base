@@ -1,6 +1,23 @@
 import { db } from "@/lib/db";
 import { auditLogs, users } from "@/lib/db/schema";
-import { and, desc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  gte,
+  inArray,
+  lte,
+  not,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
+import {
+  GENERIC_ACTIONS,
+  getAllCategoryConditions,
+  getCategorySet,
+  type AuditCategoryId,
+} from "@/lib/audit/audit-categories";
 
 type AuditLogRow = typeof auditLogs.$inferSelect;
 
@@ -42,17 +59,73 @@ const safeAuditColumns = {
 export type AuditListFilters = {
   actorId?: string;
   action?: string;
+  /** Taxonomía (Fase 4): `other` = negación de todas las categorías. */
+  category?: AuditCategoryId;
+  /** Filtro por usuario afectado (Fase 4): entity_id o metadata->>'targetUserId'. */
+  targetUserId?: string;
   from?: Date;
   to?: Date;
 };
 
-/** Where compartido entre `listAuditLogs` y `countAuditLogs` (§2.6). */
+/**
+ * Condición de una categoría: action específico **OR** (genérico CREATE/UPDATE/
+ * DELETE + entity_name). Por eso los genéricos se filtran por entidad: comparten
+ * action_type entre todas las entidades (patrón del filtro de StreetMove).
+ */
+function categoryCondition(category: AuditCategoryId): SQL | undefined {
+  const set = getCategorySet(category);
+  const byAction = set.actions.length > 0 ? inArray(auditLogs.actionType, set.actions) : undefined;
+  const byGenericEntity =
+    set.entities.length > 0
+      ? and(
+          inArray(auditLogs.actionType, [...GENERIC_ACTIONS]),
+          inArray(auditLogs.entityName, set.entities)
+        )
+      : undefined;
+  if (byAction && byGenericEntity) return or(byAction, byGenericEntity);
+  return byAction ?? byGenericEntity;
+}
+
+/** Where compartido entre `listAuditLogs` y `countAuditLogs` (§2.6 + Fase 4). */
 function buildAuditWhere(filters: AuditListFilters): SQL | undefined {
   const conditions: SQL[] = [];
   if (filters.actorId) conditions.push(eq(auditLogs.userId, filters.actorId));
   if (filters.action) conditions.push(eq(auditLogs.actionType, filters.action));
   if (filters.from) conditions.push(gte(auditLogs.createdAt, filters.from));
   if (filters.to) conditions.push(lte(auditLogs.createdAt, filters.to));
+
+  if (filters.category === "other") {
+    // Negación completa: nada de lo que ya cubre una categoría. Un action type
+    // futuro aún no categorizado cae aquí (nunca se pierde un registro).
+    const union = getAllCategoryConditions();
+    const parts: SQL[] = [];
+    if (union.actions.length > 0) parts.push(inArray(auditLogs.actionType, union.actions));
+    if (union.entities.length > 0) {
+      const genericCond = and(
+        inArray(auditLogs.actionType, [...GENERIC_ACTIONS]),
+        inArray(auditLogs.entityName, union.entities)
+      );
+      if (genericCond) parts.push(genericCond);
+    }
+    if (parts.length > 0) {
+      const unionCond = or(...parts);
+      if (unionCond) conditions.push(not(unionCond));
+    }
+  } else if (filters.category) {
+    const cond = categoryCondition(filters.category);
+    if (cond) conditions.push(cond);
+  }
+
+  if (filters.targetUserId) {
+    // Dos patrones de "usuario afectado": la entidad ES el usuario (entity_id)
+    // o el usuario va en el metadata (events que mutan otra entidad).
+    const targetCond = or(
+      eq(auditLogs.entityId, filters.targetUserId),
+      sql`${auditLogs.metadata}->>'targetUserId' = ${filters.targetUserId}`
+    );
+    if (targetCond) conditions.push(targetCond);
+  }
+
   return conditions.length ? and(...conditions) : undefined;
 }
 

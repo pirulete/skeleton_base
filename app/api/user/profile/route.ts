@@ -35,6 +35,8 @@ export async function GET(_request: NextRequest) {
           role: user.role,
           status: user.status,
           emailVerifiedAt: user.emailVerifiedAt,
+          // Fase 2.5: el editor de /settings necesita la foto actual.
+          avatarUrl: user.avatarUrl ?? null,
           createdAt: user.createdAt,
         },
       },

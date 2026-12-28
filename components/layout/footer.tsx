@@ -3,6 +3,7 @@ import Link from "next/link"
 import type { Locale } from "@/lib/i18n/config"
 import { getDictionary } from "@/lib/i18n/dictionaries"
 import type { NavigationData } from "@/lib/marketing/types"
+import { APP_VERSION, BUILD_DATE } from "@/lib/constants/version"
 import { LocaleSwitcher } from "./locale-switcher"
 
 /**
@@ -36,6 +37,10 @@ export function MarketingFooter({
               </a>
             </>
           )}
+          {" · "}
+          <span className="text-xs text-muted-foreground/70" data-testid="app-version">
+            {APP_VERSION} · {BUILD_DATE}
+          </span>
         </p>
         {navigation.footerLinks.length > 0 && (
           <nav aria-label={t.footer.legalLabel}>

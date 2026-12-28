@@ -15,11 +15,12 @@ import { useLocale } from "@/lib/i18n/locale-context"
 import { localizePath } from "@/lib/i18n/paths"
 
 /**
- * Form de recuperación de contraseña (Fase L, D1 — contrato REAL del route):
- * `{email, newPassword, confirmPassword}` destructivo en 1 request (cambia
- * pass → TEMPORARY → borra sesiones → envía OTP). Éxito → SIEMPRE copy
- * genérico no-fugas (el 200 no distingue email existente) → redirect a
- * `/verify-email?email=…&new=1` con el email local parseado (O5).
+ * Form de recuperación de contraseña (fix anti-account-takeover Fase 0.1):
+ * SOLO solicita el código (`{email}` email-only + strict). La contraseña NO
+ * se toca aquí — la mutación vive exclusivamente en `/reset-password`, que
+ * exige el código OTP server-side. Éxito → SIEMPRE copy genérico no-fugas
+ * (el 200 no distingue email existente) → redirect a
+ * `/reset-password?email=…` para ingresar el código (O5).
  */
 export function ForgotPasswordForm() {
   const locale = useLocale()
@@ -35,8 +36,6 @@ export function ForgotPasswordForm() {
 
     const parsed = forgotPasswordSchema.safeParse({
       email: new FormData(form).get("email"),
-      newPassword: new FormData(form).get("newPassword"),
-      confirmPassword: new FormData(form).get("confirmPassword"),
     })
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? t.auth.invalidData)
@@ -55,7 +54,7 @@ export function ForgotPasswordForm() {
         // aunque el email no exista. El email del redirect es el local (O5).
         toast.success(t.auth.forgot.successToast)
         router.push(
-          `${localizePath("/verify-email", locale)}?email=${encodeURIComponent(parsed.data.email)}&new=1`
+          `${localizePath("/reset-password", locale)}?email=${encodeURIComponent(parsed.data.email)}`
         )
         return
       }
@@ -73,14 +72,6 @@ export function ForgotPasswordForm() {
       <div className="space-y-2">
         <Label htmlFor="forgot-email">{t.auth.forgot.emailLabel}</Label>
         <Input id="forgot-email" name="email" type="email" autoComplete="email" required />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="forgot-new">{t.auth.forgot.newPassword}</Label>
-        <Input id="forgot-new" name="newPassword" type="password" autoComplete="new-password" required />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="forgot-confirm">{t.auth.forgot.confirmPassword}</Label>
-        <Input id="forgot-confirm" name="confirmPassword" type="password" autoComplete="new-password" required />
       </div>
       <p className="text-sm text-muted-foreground">{t.auth.forgot.helper}</p>
       {error && (

@@ -78,7 +78,10 @@ export function ContactDetailDialog({
           Ver
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      {/* Fix Fase 2.1: tope de altura + scroll interno (mensaje/notas del
+          contacto son de altura no acotada). */}
+      <DialogContent className="max-h-[85vh] flex flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{contact.name}</DialogTitle>
           <DialogDescription>
@@ -136,6 +139,7 @@ export function ContactDetailDialog({
             Guardar cambios
           </Button>
         </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

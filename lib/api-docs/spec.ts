@@ -143,14 +143,16 @@ const spec = {
     '/api/auth/forgot-password': {
       post: {
         tags: ['Auth'],
-        summary: 'Restablecer contraseña',
-        description: 'Actualiza la contraseña, revierte el usuario a TEMPORARY, borra sesiones activas y envía código de verificación.',
+        summary: 'Solicitar código de restablecimiento',
+        description:
+          'Envía un código de verificación de 6 dígitos al email (si existe). NO cambia la contraseña: email-only y `.strict()` rechaza campos extra. La mutación vive en /api/auth/reset-password (fix anti-account-takeover Fase 0.1). Respuesta siempre genérica (anti-enumeración).',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/ForgotPasswordInput' } } },
         },
         responses: {
-          '200': { description: 'Contraseña actualizada' },
+          '200': { description: 'Respuesta genérica idéntica (registrado o no)' },
+          '400': { description: 'Datos inválidos (p. ej. se envió una contraseña)' },
           '429': { description: 'Demasiadas solicitudes (rate limit)' },
         },
       },
@@ -159,7 +161,8 @@ const spec = {
       post: {
         tags: ['Auth'],
         summary: 'Verificar código de reset',
-        description: 'Valida el código de restablecimiento antes de permitir el cambio de contraseña.',
+        description:
+          'Pre-check de UX: valida el código de restablecimiento sin consumirlo (el consumo único lo hace /api/auth/reset-password al aplicar la contraseña).',
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { $ref: '#/components/schemas/VerifyEmailInput' } } },
@@ -167,6 +170,24 @@ const spec = {
         responses: {
           '200': { description: 'Código válido' },
           '400': { description: 'Código inválido o expirado' },
+          '429': { description: 'Demasiadas solicitudes (rate limit)' },
+        },
+      },
+    },
+    '/api/auth/reset-password': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Restablecer contraseña con código',
+        description:
+          'ÚNICO endpoint que aplica la contraseña. Valida el código OTP (email+code) antes de hashear, lo consume (uso único), revierte el usuario a TEMPORARY, borra sesiones activas, audita el evento y envía código de verificación de email.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ResetPasswordInput' } } },
+        },
+        responses: {
+          '200': { description: 'Contraseña restablecida (status TEMPORARY)' },
+          '400': { description: 'Código inválido o expirado / datos inválidos' },
+          '429': { description: 'Demasiadas solicitudes (rate limit)' },
         },
       },
     },
@@ -201,6 +222,35 @@ const spec = {
         },
         responses: {
           '200': { description: 'Perfil actualizado' },
+          '401': { description: 'No autenticado' },
+        },
+      },
+    },
+    '/api/user/avatar': {
+      post: {
+        tags: ['User'],
+        summary: 'Subir o reemplazar la foto de perfil',
+        description:
+          'multipart/form-data con `file` (JPG/PNG/WebP, comprimido a ≤150×150 en el cliente, máx 100KB). Sube a Vercel Blob, persiste avatarUrl, elimina el avatar anterior y audita AVATAR_UPLOADED. Rollback del blob si falla el UPDATE.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'multipart/form-data': { schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } } },
+        },
+        responses: {
+          '200': { description: 'Foto guardada', content: { 'application/json': { schema: { type: 'object', required: ['avatarUrl'], properties: { avatarUrl: { type: 'string', format: 'uri' } } } } } },
+          '400': { description: 'Formato o tamaño no soportado' },
+          '401': { description: 'No autenticado' },
+          '503': { description: 'Storage no configurado (BLOB_READ_WRITE_TOKEN)' },
+        },
+      },
+      delete: {
+        tags: ['User'],
+        summary: 'Eliminar la foto de perfil',
+        description: 'Idempotente: sin avatar previo responde 200 igual. Audita AVATAR_DELETED.',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          '200': { description: 'Foto eliminada' },
           '401': { description: 'No autenticado' },
         },
       },
@@ -258,9 +308,19 @@ const spec = {
       },
       ForgotPasswordInput: {
         type: 'object',
-        required: ['email', 'newPassword', 'confirmPassword'],
+        // email-only + strict: nunca acepta contraseñas (anti-account-takeover)
+        required: ['email'],
+        additionalProperties: false,
         properties: {
           email: { type: 'string', format: 'email' },
+        },
+      },
+      ResetPasswordInput: {
+        type: 'object',
+        required: ['email', 'code', 'newPassword', 'confirmPassword'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          code: { type: 'string', description: 'Código de verificación de 6 dígitos (consumo único)' },
           newPassword: { type: 'string', minLength: 8 },
           confirmPassword: { type: 'string' },
         },
@@ -305,6 +365,7 @@ const spec = {
           role: { type: 'string', enum: ['USER', 'ADMIN'] },
           status: { type: 'string', enum: ['TEMPORARY', 'ACTIVE', 'LOCKED'] },
           phone: { type: 'string', nullable: true },
+          avatarUrl: { type: 'string', format: 'uri', nullable: true, description: 'Foto de perfil en Vercel Blob (null si no tiene)' },
         },
       },
     },

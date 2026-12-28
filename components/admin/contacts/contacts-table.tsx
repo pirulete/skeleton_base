@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/table";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactDetailDialog } from "./contact-detail-dialog";
+import { CsvExportButton } from "@/components/admin/csv-export-button";
+import { downloadCsvPaged } from "@/lib/utils";
 import { useAdminFetch } from "@/hooks/use-admin-fetch";
 import type { ContactMessage } from "@/lib/db/schema";
 
@@ -68,6 +70,30 @@ export function ContactsTable({
   const contacts = data?.contacts ?? initialContacts;
   const total = data?.total ?? initialTotal;
 
+  // Fix Fase 2.4: exporta TODOS los contactos del listado filtrado (pagina el
+  // endpoint hasta cubrir el total).
+  async function exportCsv() {
+    return downloadCsvPaged<ContactMessage>(
+      `contactos-${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Nombre", "Email", "Mensaje", "Estado", "Fecha"],
+      (c) => [
+        c.name,
+        c.email,
+        c.message,
+        c.status,
+        c.createdAt ? new Date(c.createdAt).toISOString() : "",
+      ],
+      async (pageOffset) => {
+        const p = new URLSearchParams({ limit: "100", offset: String(pageOffset) });
+        if (status) p.set("status", status);
+        const res = await fetch(`/api/admin/contacts?${p.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { contacts: ContactMessage[]; total: number };
+        return { items: body.contacts, total: body.total };
+      }
+    );
+  }
+
   // Degradado (O4): sin tabla la página muestra el banner de migración.
   if (!dbReady) return null;
 
@@ -98,10 +124,13 @@ export function ContactsTable({
             );
           })}
         </nav>
-        <p className="whitespace-nowrap text-sm text-muted-foreground">
-          {total} contactos
-          {loading && <RefreshCw className="ml-2 inline h-3 w-3 animate-spin" aria-hidden />}
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <CsvExportButton onExport={exportCsv} />
+          <p className="whitespace-nowrap text-sm text-muted-foreground">
+            {total} contactos
+            {loading && <RefreshCw className="ml-2 inline h-3 w-3 animate-spin" aria-hidden />}
+          </p>
+        </div>
       </div>
 
       {error ? (

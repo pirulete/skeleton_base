@@ -50,6 +50,22 @@ function authHeaders(contentType?: string): Record<string, string> {
 
 const RETRYABLE = /unknown_error|service_unavailable|internal_server_error/i;
 
+/**
+ * Modo de acceso del store, auto-detectado.
+ *
+ * La API v12 asume `public` cuando no se envía `x-vercel-blob-access`, y un
+ * store **privado** rechaza con 400 `Cannot use public access on a private
+ * store`. El cliente no puede saber el modo de antemano (no hay env var ni
+ * endpoint que lo diga), así que: se intenta el modo en memoria y, si el 400
+ * es inequívoco, se corrige y se recuerda para el resto de la vida del
+ * proceso. Cero configuración en dev y en Vercel; funciona con stores
+ * públicos y privados.
+ *
+ * Solo corrige de `public → private` (el orden importa: el default histórico
+ * era público, así que solo ese caso produce el 400 conocido).
+ */
+let accessMode: "public" | "private" = "public";
+
 async function withRetry<T>(fn: () => Promise<T>, attempts = 2): Promise<T> {
   let lastError: unknown;
   for (let i = 0; i < attempts; i++) {
@@ -70,19 +86,38 @@ export async function blobPut(
   contentType: string
 ): Promise<BlobObject> {
   const url = `${blobBase()}/?pathname=${encodeURIComponent(pathname)}`;
-  return withRetry(async () => {
-    const res = await fetch(url, {
-      method: "PUT",
-      headers: { ...authHeaders(contentType), "x-add-random-suffix": "1" },
-      body: buffer as BodyInit,
+
+  const put = () =>
+    withRetry(async () => {
+      const res = await fetch(url, {
+        method: "PUT",
+        headers: {
+          ...authHeaders(contentType),
+          "x-add-random-suffix": "1",
+          "x-vercel-blob-access": accessMode,
+        },
+        body: buffer as BodyInit,
+      });
+      if (!res.ok) {
+        throw new Error(
+          `Blob upload failed (${res.status}): ${await res.text().catch(() => "")}`
+        );
+      }
+      return (await res.json()) as BlobObject;
     });
-    if (!res.ok) {
-      throw new Error(
-        `Blob upload failed (${res.status}): ${await res.text().catch(() => "")}`
-      );
+
+  try {
+    return await put();
+  } catch (error) {
+    // 400 inequívoco de store privado → corrige el modo y reintenta UNA vez.
+    // El memo vive por proceso: en serverless solo la primera invocación paga
+    // el 400, y el resto entra directo en `private`.
+    if (accessMode === "public" && /private store/i.test(String(error))) {
+      accessMode = "private";
+      return await put();
     }
-    return (await res.json()) as BlobObject;
-  });
+    throw error;
+  }
 }
 
 /** Borra blobs por URL. No-op con lista vacía. */

@@ -36,3 +36,28 @@ export function buildCsv(headers: string[], rows: string[][]): string {
   const allRows = [headers, ...rows]
   return allRows.map(row => row.map(cell => escapeCsvField(cell)).join(',')).join('\n')
 }
+
+/**
+ * Exporta un listado PAGINADO completo a CSV (fix Fase 2.4).
+ *
+ * Recorre todas las páginas con `fetchPage(offset)` (que devuelve las filas de
+ * esa página y el total del listado filtrado) y descarga un único archivo con
+ * BOM. Devuelve la cantidad de filas exportadas para el mensaje de éxito.
+ * Corta de forma segura si una página viene vacía o si ya se llegó al total.
+ */
+export async function downloadCsvPaged<T>(
+  filename: string,
+  headers: string[],
+  toRow: (item: T) => string[],
+  fetchPage: (offset: number) => Promise<{ items: T[]; total: number }>,
+  pageSize = 100
+): Promise<number> {
+  const all: T[] = []
+  for (let offset = 0; ; offset += pageSize) {
+    const { items, total } = await fetchPage(offset)
+    all.push(...items)
+    if (items.length === 0 || all.length >= total) break
+  }
+  downloadCsv(buildCsv(headers, all.map(toRow)), filename)
+  return all.length
+}

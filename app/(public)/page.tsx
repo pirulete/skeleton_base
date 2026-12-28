@@ -27,7 +27,13 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function HomePage() {
   const locale = await getLocale()
   const t = getDictionary(locale)
-  const data = await getCachedPage("home", locale)
+  // Fallback defensivo (Fase 1.3): DB caída → hero estático en vez de 500.
+  let data = null
+  try {
+    data = await getCachedPage("home", locale)
+  } catch (error) {
+    console.error("[public] home no disponible (DB caída):", error)
+  }
 
   if (!data) {
     return <StaticFallback t={t} locale={locale} />

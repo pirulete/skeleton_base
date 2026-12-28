@@ -15,7 +15,13 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
   if (isReservedSlug(slug)) return {}
   const locale = await getLocale()
-  const data = await getCachedPage(slug, locale)
+  // Fallback defensivo (Fase 1.3): DB caída → metadata vacía en vez de 500.
+  let data = null
+  try {
+    data = await getCachedPage(slug, locale)
+  } catch (error) {
+    console.error(`[public] metadata de /${slug} no disponible (DB caída):`, error)
+  }
   if (!data) return {}
   return {
     title: data.page.seoTitle || data.page.title,
@@ -33,7 +39,14 @@ export default async function DynamicPage({ params }: Params) {
   }
 
   const locale = await getLocale()
-  const data = await getCachedPage(slug, locale)
+  // Fallback defensivo (Fase 1.3): DB caída → 404 en vez de 500 (mismo
+  // comportamiento que "slug inexistente"; el sitio sigue navegable).
+  let data = null
+  try {
+    data = await getCachedPage(slug, locale)
+  } catch (error) {
+    console.error(`[public] página /${slug} no disponible (DB caída):`, error)
+  }
   if (!data) {
     notFound()
   }

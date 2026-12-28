@@ -1,12 +1,23 @@
 /**
- * Happy-path de reset-password con SQL real (deuda A11, Fase L).
- * Usuario ACTIVE → POST reset-password → 200 + password re-hasheada +
- * status TEMPORARY (SQL real). Skip graceful sin DATABASE_URL o sin servidor.
+ * Happy-path de reset-password con SQL real (fix anti-account-takeover Fase 0.1).
+ * Usuario ACTIVE + OTP real en DB → POST reset-password {email, code, …} →
+ * 200 + password re-hasheada + status TEMPORARY + OTP consumido (SQL real).
+ * Skip graceful sin DATABASE_URL o sin servidor.
  * @group api
  */
 import { test, expect } from "@playwright/test";
 import bcrypt from "bcryptjs";
-import { BASE_URL, HAS_DB, cleanupTestUser, getPool, insertUser, serverUp, uniqueIp } from "./helpers";
+import {
+  BASE_URL,
+  HAS_DB,
+  cleanupTestUser,
+  cleanupVerifications,
+  getPool,
+  insertUser,
+  insertVerificationCode,
+  serverUp,
+  uniqueIp,
+} from "./helpers";
 
 const EMAIL = `reset-happy-${Date.now()}@test.local`;
 const OLD_PASSWORD = "OldPass123!";
@@ -23,14 +34,24 @@ test.describe("POST /api/auth/reset-password — happy-path con SQL real", () =>
 
   test.afterAll(async () => {
     if (!HAS_DB) return;
+    await cleanupVerifications(EMAIL);
     await cleanupTestUser(EMAIL, userId);
   });
 
-  test("reset → 200 + pass nueva + TEMPORARY en DB", async ({ request }) => {
+  test("reset con código válido → 200 + pass nueva + TEMPORARY + OTP consumido", async ({
+    request,
+  }) => {
     test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
 
+    const code = await insertVerificationCode(EMAIL);
+
     const res = await request.post(`${BASE_URL}/api/auth/reset-password`, {
-      data: { email: EMAIL, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD },
+      data: {
+        email: EMAIL,
+        code,
+        newPassword: NEW_PASSWORD,
+        confirmPassword: NEW_PASSWORD,
+      },
       headers: { "x-forwarded-for": uniqueIp() },
     });
     expect(res.status()).toBe(200);
@@ -45,19 +66,33 @@ test.describe("POST /api/auth/reset-password — happy-path con SQL real", () =>
     expect(rows[0].status).toBe("TEMPORARY");
     expect(await bcrypt.compare(NEW_PASSWORD, rows[0].password_hash)).toBe(true);
     expect(await bcrypt.compare(OLD_PASSWORD, rows[0].password_hash)).toBe(false);
+
+    // Consumo único: el código ya no existe tras aplicar la contraseña.
+    const otp = await getPool().query(
+      `SELECT code FROM email_verifications WHERE email = $1`,
+      [EMAIL.toLowerCase()]
+    );
+    expect(otp.rows).toHaveLength(0);
   });
 
-  test("400 email no registrado", async ({ request }) => {
+  test("código ya consumido (reintento) → 400, contraseña intacta", async ({ request }) => {
     test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
 
     const res = await request.post(`${BASE_URL}/api/auth/reset-password`, {
       data: {
-        email: `ghost-reset-${Date.now()}@test.local`,
-        newPassword: NEW_PASSWORD,
-        confirmPassword: NEW_PASSWORD,
+        email: EMAIL,
+        code: "000000",
+        newPassword: "Attacker999!",
+        confirmPassword: "Attacker999!",
       },
       headers: { "x-forwarded-for": uniqueIp() },
     });
     expect(res.status()).toBe(400);
+
+    const { rows } = await getPool().query(
+      `SELECT password_hash FROM users WHERE id = $1`,
+      [userId]
+    );
+    expect(await bcrypt.compare(NEW_PASSWORD, rows[0].password_hash)).toBe(true);
   });
 });

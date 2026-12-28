@@ -187,4 +187,88 @@ export const notificationsPaths = {
       },
     },
   },
+  '/api/admin/notifications/broadcast': {
+    post: {
+      tags: ['Notifications Admin'],
+      summary: 'Enviar notificación manual (broadcast / 1:1)',
+      description:
+        'Dos modos: `targetUserIds` o `targetEmails` (1..100) → inbox-first + push a esas personas; `scope: "subscribers"` → solo push a todas las suscripciones activas (sin filas inbox). Un email sin usuario NO cae en el modo masivo (400). Audita PUSH_BROADCAST_SENT.',
+      security: [{ bearerAuth: [] }],
+      requestBody: {
+        required: true,
+        content: { 'application/json': { schema: { $ref: '#/components/schemas/BroadcastInput' } } },
+      },
+      responses: {
+        '200': {
+          description: 'Envío procesado',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['mode', 'recipients', 'created', 'pushSent', 'pushFailed'],
+                properties: {
+                  mode: { type: 'string', enum: ['targets', 'subscribers'] },
+                  recipients: { type: 'integer' },
+                  created: { type: 'integer', description: 'Filas creadas en notifications (modo targets)' },
+                  pushSent: { type: 'integer' },
+                  pushFailed: { type: 'integer' },
+                  unmatched: { type: 'integer', description: 'Emails sin usuario registrado' },
+                },
+              },
+            },
+          },
+        },
+        '400': { description: 'Datos inválidos / ningún email coincide con un usuario' },
+        '401': { description: 'No autenticado' },
+        '403': { description: 'Sin capability notifications.manage' },
+      },
+    },
+  },
+  '/api/admin/notifications/recent': {
+    get: {
+      tags: ['Notifications Admin'],
+      summary: 'Listado cross-user de notificaciones (back-office)',
+      description: 'Más recientes primero, excluye soft-deleted. Join aditivo con users para email/nombre (sin migración). Solo lectura.',
+      security: [{ bearerAuth: [] }],
+      parameters: [
+        { name: 'limit', in: 'query', schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 } },
+        { name: 'offset', in: 'query', schema: { type: 'integer', minimum: 0, default: 0 } },
+      ],
+      responses: {
+        '200': {
+          description: 'Listado paginado',
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['notifications', 'total'],
+                properties: {
+                  notifications: { type: 'array', items: { $ref: '#/components/schemas/AdminNotificationRow' } },
+                  total: { type: 'integer' },
+                },
+              },
+            },
+          },
+        },
+        '400': { description: 'Query inválida' },
+        '401': { description: 'No autenticado' },
+        '403': { description: 'Sin capability notifications.manage' },
+      },
+    },
+  },
+  '/api/admin/notifications/{id}': {
+    delete: {
+      tags: ['Notifications Admin'],
+      summary: 'Retracto admin: eliminar una notificación del inbox de un usuario',
+      description: 'Hard delete + auditoría NOTIFICATION_DELETED con los valores viejos. 404 si no existe.',
+      security: [{ bearerAuth: [] }],
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string', format: 'uuid' } }],
+      responses: {
+        '200': { description: 'Eliminada', content: { 'application/json': { schema: { type: 'object', properties: { success: { type: 'boolean' } } } } } },
+        '401': { description: 'No autenticado' },
+        '403': { description: 'Sin capability notifications.manage' },
+        '404': { description: 'Notificación no encontrada' },
+      },
+    },
+  },
 } as const;

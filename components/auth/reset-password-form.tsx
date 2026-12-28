@@ -16,10 +16,14 @@ import { localizePath } from "@/lib/i18n/paths"
 
 /**
  * Reset de contraseña en 2 pasos (Fase L, D2 — vía alterna a /forgot-password):
- * paso 1 `{email, code}` → POST /verify-reset-code (+ CTA resend con cooldown);
- * paso 2 → POST /reset-password (server setea TEMPORARY + borra sesiones) →
- * push /login con copy "inicia sesión; se te pedirá verificar tu email".
+ * paso 1 `{email, code}` → POST /verify-reset-code (pre-check de UX, NO consume
+ * el código) + CTA resend con cooldown;
+ * paso 2 `{email, code, newPassword, confirmPassword}` → POST /reset-password
+ * (validación autoritativa del código + consumo único + server setea TEMPORARY
+ * + borra sesiones) → push /login con copy "inicia sesión; se te pedirá
+ * verificar tu email".
  * Paso 2 usa `passwordSchema` de lib (más estricto que el route min-8 → seguro).
+ * Fix Fase 0.1: el código viaja SIEMPRE en el body del paso 2.
  */
 export function ResetPasswordForm({ email }: { email: string | null }) {
   const locale = useLocale()
@@ -121,6 +125,9 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email: emailValue.trim(),
+          // Fix Fase 0.1: el route exige y valida el código server-side
+          // (consumo único) — sin él, un POST directo tomaba la cuenta.
+          code: code.trim(),
           newPassword,
           confirmPassword,
         }),

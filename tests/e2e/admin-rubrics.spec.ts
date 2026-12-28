@@ -176,4 +176,47 @@ test.describe("Rúbricas y evaluaciones — E2E flujo completo", () => {
       await deleteUserByEmail(ADMIN_EMAIL).catch(() => undefined);
     }
   });
+
+  test("diálogo Nueva rúbrica: X anclado, aria-label y cierre real (Fase 2.1)", async ({ page }) => {
+    test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (SQL real: sesión + página)");
+    test.skip(
+      !(await rubricTablesReady()),
+      "Migración 0012 sin apply (rubrics ausente) — ejecutar pnpm run db:migrate"
+    );
+
+    const DIALOG_EMAIL = `e2e-dialog-x-${Date.now()}@test.local`;
+    await createUser({ role: "ADMIN", email: DIALOG_EMAIL, password: ADMIN_PASSWORD });
+    try {
+      await signIn(page.request, DIALOG_EMAIL, ADMIN_PASSWORD);
+      await page.goto("/admin/rubrics");
+      await acceptTermsIfRedirected(page, "/admin/rubrics");
+      await page.getByRole("button", { name: "Nueva rúbrica" }).click();
+
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible({ timeout: 10_000 });
+
+      // X con aria-label localizado (i18n, no sr-only "Close")…
+      const close = dialog.locator('[data-slot="dialog-close"]');
+      await expect(close).toBeVisible();
+      await expect(close).toHaveAttribute("aria-label", "Cerrar");
+
+      // …y target de toque ≥32×32px (p-2 sobre icono de 16px).
+      const box = await close.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeGreaterThanOrEqual(32);
+      expect(box!.height).toBeGreaterThanOrEqual(32);
+
+      // Anclado: el X es hijo directo del content (fuera del scroller interno).
+      const parentSlot = await close.evaluate(
+        (el) => el.parentElement?.getAttribute("data-slot") ?? null
+      );
+      expect(parentSlot).toBe("dialog-content");
+
+      // Cierre real en navegador.
+      await close.click();
+      await expect(dialog).toBeHidden({ timeout: 5_000 });
+    } finally {
+      await deleteUserByEmail(DIALOG_EMAIL).catch(() => undefined);
+    }
+  });
 });

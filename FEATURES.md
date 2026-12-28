@@ -1,5 +1,225 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Fase 3 (cross-repo) — Harness: `--resume`, `--impact`, `--retry-failed`, precheck de DB y Loop Engineering — 2026-12-27
+
+> status: released
+> release: v0.2
+> date: 2026-12-27
+> change_id: 2026-12-27-fase3-harness
+> module: infra
+> tags: [harness, resume, impact, retry, dev-tools, sentry, loop-engineering]
+
+### Problema
+
+Tercera tanda de la revisión cross-repo (fuente: **educ-ate** para el harness y **StreetMove** para Loop Engineering). Costos reales medidos en los clonados:
+
+1. **Sin retoma**: un `--all` dura decenas de minutos y solo escribía `status.json` al final → un kill/timeout a mitad perdía TODO el progreso (incidente real en educ-ate: 60 min perdidos).
+2. **Sin acotación por impacto**: tocar un solo archivo de UI corría la suite completa (~40 min en educ-ate; el clasificador por impacto lo bajó a ~5-10 min).
+3. **Sin muestreo de reintentos**: tras un rojo, re-correr toda la suite de Playwright para validar un fix.
+4. **Sin precheck de red**: la suite API contra una DB a RTT alto no completaba en su timeout → `fail` por causa ambiental (educ-ate midió ~150 ms sostenidos ISP→pooler de Neon, con picos de 1200-2200 ms).
+5. **Sin loop de retroalimentación**: no había forma de listar issues de Sentry ni de pedir feedback de las features recién released.
+
+### Solución Implementada
+
+- **3.1 Checkpoint + `--resume`** — `lib/modules/harness/checkpoint.js`: tras **cada** gate se escribe el checkpoint en .validation/checkpoint.json (atómico: tmp + rename); `--resume` reusa los gates **cacheables** (`typecheck, lint, unit_tests, api_tests, e2e_tests, build, secrets, sast, audit_deps`) cuyo `stateHash` coincide (hash del **contenido** de los archivos cambiados, excluyendo `.validation/` y `production_artifacts/`). **Fail-closed**: sin flag / sin git / sin checkpoint / con código distinto → corrida completa idéntica a la previa. Escritura en **merge** (una corrida parcial `--api` no destruye el progreso de una completa) y evidencia honesta: los reusados quedan `cached: true` con su `completedAt` original.
+- **3.2 `--impact auto`** — `impact.js` (clasificador **puro** paths→gates, sin IO) + `scope.js` (fuente única de `SHARED_DEPS`). Semántica: shared-dep / riesgo HIGH / path sin regla → **full** (con el motivo en `reasons`); contrato API → +`api_tests`; UI → +`e2e_tests`+`build`; docs/tests → solo core (`typecheck, lint, unit_tests` + checks baratos `features/docs/file_size`). Diff vacío → conservador full. `unionWithImpact` siempre suma, nunca quita (los flags explícitos ganan). `--impact <change_id>` degrada con warning (parser de ownership no portado).
+- **3.3 Endurecimiento de gates** —
+  - `scripts/db-latency.js`: precheck de connect + 5×`select 1` en una conexión antes del gate `api_tests`. exit 0 sana (o **sin `DATABASE_URL`** → se omite y la suite skipea SQL como antes) · exit 3 degradada → **suite saltada con warning** (CI la corre como señal independiente) · exit 1 con la env puesta pero inaccesible → falla.
+  - `retry.js` + `--retry-failed` (implica `--resume`): los gates de Playwright en FAIL previo re-ejecutan **solo los tests fallidos** vía `--last-failed` contra un sidecar sellado en .validation/ (last-run-api.json / last-run-e2e.json). Fail-closed en 6 condiciones (flag · gate Playwright · prev fail · sidecar con el `stateHash` vigente · 0 "did not run" · ≥1 fallido); cualquier duda → suite completa. El sidecar se sella tras cada corrida (un run killed no lo renueva) y la evidencia registra el cmd **ejecutado** (muestreado ≠ completo).
+- **3.4 Loop Engineering** — `scripts/sentry-triage.js` (issues abiertos de Sentry → reporte markdown accionable con perfil sugerido por severidad; `--days/--limit/--json/--out`, exit 1 listando las env vars faltantes) y `scripts/feature-feedback.js` (features `released` sin `### Feedback` en `FEATURES.md` dentro de la ventana `--days`).
+- **Higiene**: los checks locales de `validate.js` se extrajeron a `lib/modules/harness/checks/local.js` (incluye `getChangedFiles`, compartido por risk policy e impacto) para mantener el orquestador bajo el límite de **500 líneas** del gate `--file-size` (530 → 373).
+
+Sin cambios de contratos API, sin DB, sin auth. Los módulos nuevos viven en `lib/modules/harness/` (copiados a clonados por la entrada recursiva del `harness-manifest.json`).
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/modules/harness/{checkpoint,impact,scope,retry}.js`, `lib/modules/harness/checks/local.js`, `scripts/{db-latency,sentry-triage,feature-feedback}.js`
+- **Editados**: `lib/modules/harness/validate.js` (flags `--resume`/`--retry-failed`/`--impact` + sesión de checkpoint + extracción de checks), `lib/modules/harness/gates.js` (precheck en el cmd de `api_tests`), `scripts/validate-harness.js` (docs de uso), `package.json` (+2 scripts: `triage:sentry`, `features:feedback`)
+- **Tests nuevos**: `tests/unit/harness-checkpoint.test.ts` (15), `tests/unit/harness-impact.test.ts` (25), `tests/unit/harness-retry.test.ts` (18), `tests/unit/sentry-triage.test.ts` (40), `tests/unit/feature-feedback.test.ts` (30)
+
+### Tests
+
+- **Verificación en vivo**: `--typecheck --env-vars --resume` corrida 2 → "reusando … del checkpoint" y total **0.4 s** (vs ~30 s del typecheck real); `--impact auto` imprime el resumen de reasons y gates; `--file-size` vuelve a ✅ tras la extracción.
+- **Gates**: `tsc --noEmit` 0 · `lint` 0 errors · unit **1520+ passed / 0 failed** · build ✅ · api+e2e ✅ · coverage/features/docs/migrations/snapshot/security/file-size/env-vars/audit-deps ✅.
+- **Paridad anti-drift**: `harness-retry.test.ts` exige que la base de Playwright de `retry.js` esté **contenida** en el cmd real de `gates.js` (si cambia el cmd, el test falla en vez del runtime).
+
+### Pendientes / decisiones
+
+- **No portados** (evaluados y diferidos): partición de la suite API en proyectos `api-guard`/`api-db` + el emisor scoped-tests (el `--impact` ya logra la reducción del loop; el particionado añade complejidad de CI) y cadena de gates en background + locks de DB por gate (pertenecen a la coordinación multi-sesión). *(`--impact <change_id>` se portó después en la Fase 4.)*
+
+## ✨ Fase 4 (cross-repo) — PII (Ley 21.719), dark mode, `--impact <change_id>` y auditoría enriquecida — 2026-12-27
+
+> status: released
+> release: v0.2
+> date: 2026-12-27
+> change_id: 2026-12-27-fase4-security-ux
+> module: auth
+> tags: [security, pii, dark-mode, ui, audit, harness, seo]
+
+### Problema
+
+Cuarta tanda de la revisión cross-repo (fuentes: **agent-platform** para PII, **StreetMove** para dark mode/auditoría, **educ-ate** para ownership):
+
+1. **Sin protección de PII** (Ley 21.719): los mensajes de error con frecuencia embeben emails, RUT o tarjetas y salían crudos al log central.
+2. **Sin dark mode**: `next-themes@^0.4.6` estaba instalado como **dependencia huérfana** (0 imports) y `globals.css` tenía la variante `dark` declarada pero **cero tokens `.dark`** → el modo oscuro era imposible.
+3. **`--impact` solo soportaba `auto`**: el parser de `change-map.md` (paths owned) no estaba portado, así que `--impact <change_id>` degradaba a gates completos.
+4. **Filtros de auditoría pobres**: solo `action/actorId/from/to` — no se podía preguntar "¿qué pasó en seguridad?" ni "¿qué le pasó a ESTE usuario?" (los filtros `category`/`targetUserId` de StreetMove no existían).
+
+### Solución Implementada
+
+- **PII (Ley 21.719)** — `lib/pii/mask.ts` (puro): `filterPII` con 5 patrones (EMAIL, RUT, CARD 13-16 dígitos, PHONE_CL, ACCOUNT con etiqueta) en **orden específico** (ACCOUNT antes que PHONE: `cuenta: 12345678901` contiene 8 dígitos que el teléfono matchearía primero), `maskPiiDeep` (recursivo, preserva forma, no muta) y `safeLogText` (coste cero sin PII). Aplicado en **`lib/api-handler.ts`** (log central de errores, antes de `console.error`; Sentry conserva el error crudo con su propio scrubbing). **Decisión documentada**: `audit_logs` NO se enmascara — el email del actor/target es negocio (el visor lo muestra) y la protección ahí es el guard `audit.view` (solo SUPER_ADMIN).
+- **Dark mode** — bloque `.dark` completo de tokens en `globals.css` (26 variables, contraste AA sobre `#171717`), `components/layout/theme-provider.tsx` (next-themes: `attribute="class"`, `defaultTheme="system"`, `enableSystem`), `components/layout/theme-toggle.tsx` (Claro/Oscuro/Sistema con `aria-pressed` y gate `mounted` anti hydration-mismatch), montaje en el root layout con `suppressHydrationWarning` + `viewport.themeColor` por preferencia del SO, y sección **Apariencia** en `/settings`.
+- **`--impact <change_id>`** — `lib/modules/harness/change-map.js` (parser puro portado de `release-ownership.js` de educ-ate: tokens entre backticks con extensión conocida o `/`+segmentos `[\w.-]`, expansión de `{a,b}`, strip de bloques fenced porque sus backticks impares desfasan el pairing) + wiring en `resolveImpactPaths` (change-map ilegible/vacío → warning + gates completos, fail-closed).
+- **Auditoría enriquecida** — `lib/audit/audit-categories.ts` (taxonomía de 7 categorías derivada de los **31 action types reales** + rama genérica por `entity_name`), filtro `category` en el query builder (**OR** de actions específicas **OR** genérico+entidad; `other` = negación completa, nunca se pierde un registro) y filtro `targetUserId` (`entity_id = uuid` **OR** `metadata->>'targetUserId' = uuid`). UI: chips de categoría + input de usuario afectado, con **hrefs que preservan el resto de filtros** (antes un chip de acción perdía `from/to`). Contrato aditivo en `lib/api-docs/paths/admin-audit.ts` (RMM L2 intacto).
+
+Sin migraciones de DB. 1 endpoint modificado de forma **aditiva** (mismos verbos/códigos; solo se agregan query params opcionales).
+
+### Archivos Modificados
+
+- **Nuevos**: `lib/pii/mask.ts`, `lib/audit/audit-categories.ts`, `lib/modules/harness/change-map.js`, `components/layout/{theme-provider,theme-toggle}.tsx`
+- **Editados**: `lib/api-handler.ts` (máscara en el log), `app/globals.css` (bloque `.dark`), `app/layout.tsx` (provider + themeColor), `app/(app)/settings/page.tsx` (sección Apariencia), `lib/validations/audit.ts` + `lib/db/queries/audit.ts` + `app/api/admin/audit/route.ts` + `components/admin/audit/audit-table.tsx` (filtros), `lib/api-docs/paths/admin-audit.ts`, `lib/modules/harness/validate.js` (`resolveImpactPaths` con change-map)
+- **Tests nuevos**: `tests/unit/pii-mask.test.ts` (14), `tests/unit/audit-categories.test.ts` (8), `tests/unit/change-map.test.ts` (16), `tests/unit/theme-toggle.test.tsx` (4), `tests/unit/validations-audit.test.ts` (+4), `tests/api/admin/audit/audit-happy.spec.ts` (+1 SQL real), `tests/e2e/settings.spec.ts` (+1 tema)
+
+### Tests
+
+- **Unit**: 46 tests nuevos (PII, taxonomía, change-map, toggle) + 4 extendidos de schema de auditoría.
+- **API (SQL real)**: `category=users` devuelve SOLO la categoría (incluye el CREATE user por la rama genérica), `category=other` devuelve solo lo que ninguna cubre, `targetUserId` encuentra por `entity_id`, y uuid/categoría malformados → 400.
+- **E2E**: settings → Oscuro → `html.dark` presente → Claro → ausente → reload persiste.
+- **Gates**: `tsc --noEmit` 0 · `lint` 0 errors · unit completo · build · api+e2e · coverage/features/docs/migrations/snapshot/security/file-size/env-vars/audit-deps.
+
+## ✨ Fase 2 (cross-repo) — UX/UI rápida: diálogos, loading, versión, CSV, JSON-LD — 2026-12-26
+
+> status: released
+> release: v0.2
+> date: 2026-12-26
+> change_id: 2026-12-26-fase2-ux-quickwins
+> module: dashboard
+> tags: [ui, ux, a11y, seo, csv, i18n, nextjs]
+
+### Problema
+
+Segunda tanda de la revisión cross-repo (`@architect`): mejoras genéricas presentes en StreetMove/baches/educ-ate que el skeleton no tenía, seleccionadas por valor/esfuerzo (quick wins de UX y SEO):
+
+1. **X de cierre de diálogos desaparecía al scrollear**: el botón es `absolute` dentro de `[data-slot="dialog-content"]`; en los diálogos con `overflow-y-auto` en la raíz subía con el contenido (inalcanzable en mobile). Además el target de toque era 16×16px y el `sr-only` decía "Close" en inglés en una app bilingüe. 2 de13 diálogos del skeleton tenían el scroll en la raíz (`rubric-form-dialog`, `section-editor`) y 4 no tenían tope de altura (Radix bloquea el scroll del `body` → contenido inalcanzable).
+2. **Sin `loading.tsx` en los route groups**: la transición RSC de Next 16 no commitea `history.pushState` sin un Suspense boundary en el grupo (vercel/next.js #100436 / #98684 / #98305) → la URL no cambia al navegar.
+3. **Sin versión visible del deploy**: no había forma de saber qué versión corre en un entorno.
+4. **Sin exportación CSV**: los helpers `escapeCsvField`/`downloadCsv`/`buildCsv` existían en `lib/utils.ts` **sin ningún caller**.
+5. **Cero JSON-LD**: grep `application/ld+json` = 0 (StreetMove lo usa en8 páginas).
+
+### Solución Implementada
+
+- **2.1 Diálogos**: primitiva `components/ui/dialog.tsx` → X con `top-2 right-2 p-2` (target **32×32px**, misma posición visual) y `aria-label` localizado vía `useLocale()` (clave nueva `common.close`: "Cerrar"/"Close", reemplaza el `sr-only "Close"`). Patrón **raíz sin scroll + wrapper interno** (`flex flex-col max-h-[85vh]` + `<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">`) aplicado a los 2 conversos y a 4 sin tope (`acceptances-dialog`, `terms-dialog`, `terms-acceptance-modal`, `contact-detail-dialog`).
+- **2.2 Loading boundaries**: nuevos `app/(public)/loading.tsx` y `app/(app)/loading.tsx` (spinner con `role="status"` + `aria-label` i18n `states.loading`).
+- **2.3 Versión**: `lib/constants/version.ts` — `APP_VERSION` **derivado de `package.json`** (fuente única, no puede divergir) + `BUILD_DATE` de release; badge `{APP_VERSION} · {BUILD_DATE}` en el footer público (`data-testid="app-version"`).
+- **2.4 CSV**: helper `downloadCsvPaged()` en `lib/utils.ts` (recorre TODAS las páginas del listado filtrado con `limit=100` hasta cubrir el total, corte seguro ante página vacía) + botón reutilizable `components/admin/csv-export-button.tsx` (estados busy/error) cableado en **users**, **audit** y **contacts** (respeta los filtros activos de cada tabla).
+- **2.6 JSON-LD**: `lib/marketing/json-ld.ts` (builders puros `buildWebSiteJsonLd`/`buildArticleJsonLd`/`buildProductJsonLd` + `escapeJsonLd` con `<` escapado anti `</script>`) + componente `components/marketing/json-ld.tsx`; wiring en el layout público (**WebSite**), `/blog/[slug]` (**Article**) y `/shop/[slug]` (**Product** — `offers` solo si hay `price` + `currency`: el skeleton no tiene moneda configurada y no se inventa `priceCurrency`).
+
+Sin migraciones, sin endpoints nuevos, sin cambios de guards. RMM **L2** intacto.
+
+### Archivos Modificados
+
+- `components/ui/dialog.tsx`, `components/admin/{rubrics/rubric-form-dialog,marketing/section-editor,terms/acceptances-dialog,terms/terms-dialog,contacts/contact-detail-dialog}.tsx`, `components/auth/terms-acceptance-modal.tsx`
+- `app/(public)/loading.tsx` (nuevo), `app/(app)/loading.tsx` (nuevo)
+- `lib/constants/version.ts` (nuevo), `components/layout/footer.tsx`
+- `lib/utils.ts` (+`downloadCsvPaged`), `components/admin/csv-export-button.tsx` (nuevo), `components/admin/{users/users-table,audit/audit-table,contacts/contacts-table}.tsx`
+- `lib/marketing/json-ld.ts` (nuevo), `components/marketing/json-ld.tsx` (nuevo), `app/(public)/layout.tsx`, `app/(public)/blog/[slug]/page.tsx`, `app/(public)/shop/[slug]/page.tsx`
+- `lib/i18n/dictionaries/{es,en}.ts` (+`common.close`)
+
+### Tests
+
+- **Nuevos unit**: `tests/unit/dialog-close-anchor.test.tsx` (5: anclaje del X, raíz sin scroll, aria-label i18n + target ≥32px, **guard estático** que falla si algún `<DialogContent>` vuelve a poner `overflow-y-auto` en la raíz o `max-h` sin `flex flex-col`), `tests/unit/footer-version.test.tsx` (4), `tests/unit/marketing/json-ld.test.ts` (10: escape anti `</script>`, builders, offers condicionales), `tests/unit/csv-export.test.ts` (8: escape, buildCsv, paginación completa, BOM, corte anti-loop, propagación de errores).
+- **Nuevos E2E**: `tests/e2e/public-sitemap.spec.ts` +2 tests (**badge de versión** y **JSON-LD WebSite parseable** — ejecutan sin `DATABASE_URL` gracias al fallback Fase 1.3) y `tests/e2e/admin-rubrics.spec.ts` +1 test (X con `aria-label="Cerrar"`, target ≥32×32 medido en navegador, hijo directo del content, cierre real).
+
+- **2.8 Nav admin responsive**: el `<nav>` del back-office no tenía `flex-wrap` (11+ links en una fila → desbordamiento en viewport móvil, medido ~1100px vs 390px). Fix: `flex-wrap` en el header y en el nav (los links pasan a varias filas); E2E con viewport 390×844 que aserta `scrollWidth <= innerWidth` (sin scroll horizontal) y que los links siguen visibles.
+
+**2.5 — `/settings` mínima + avatar de perfil** (decisión de producto 2026-12-27: crear el área de cuenta):
+
+- **Endpoint** `POST/DELETE /api/user/avatar` (guard `guardUser`, TEMPORARY+ACTIVE): multipart → validación `avatarUploadSchema` (JPG/PNG/WebP, ≤100KB — el archivo llega **ya comprimido** del client) → `blobPut` en `avatars/{userId}/{uuid}.{ext}` (pathname server-side, sin path traversal) → `updateUserAvatar` → **rollback del blob si falla el UPDATE** → borrado fire-and-forget del avatar anterior → audit `AVATAR_UPLOADED`/`AVATAR_DELETED`. DELETE idempotente. 503 sin `BLOB_READ_WRITE_TOKEN` (degradado, patrón media).
+- **Compresión client-side** `lib/avatar-compression.ts`: canvas → JPEG ≤150×150 con cover centrado, calidad 0.8 → fallback 0.6 si >30KB (sin sharp, sin deps nativas).
+- **UI**: `app/(app)/settings/page.tsx` (foto + cuenta de solo lectura — el email es inmutable) + `components/settings/avatar-editor.tsx` (preview, subir, eliminar con AlertDialog) + `components/ui/user-avatar.tsx` (imagen o fallback de iniciales) + link "Configuración" en el header del área privada.
+- **Contrato aditivo**: `GET /api/user/profile` ahora incluye `avatarUrl` (documentado en `UserProfile`).
+- **Tests**: unit `avatar-validations.test.ts` (5: allowlist, tamaño, vacío, límite exacto) · API `tests/api/user/avatar.spec.ts` (401×2, 503 sin storage, 400 MIME + happy SQL con token) · E2E `tests/e2e/settings.spec.ts` (navegación a /settings + upload end-to-end con token).
+
+**2.7 — Back-office de notificaciones** (broadcast + 1:1 + borrado + categorías):
+
+- **3 endpoints** (guard `notifications.manage` = SUPER_ADMIN|ADMIN, audit en toda mutación):
+  - `POST /api/admin/notifications/broadcast` — 3 modos: `targetUserIds` / `targetEmails` (1..100) → **inbox-first** (filas en `notifications`) + push a esas personas; `scope: "subscribers"` → **solo push** a todas las suscripciones activas (sin insertar N filas de golpe). Guardia clave: si **ningún** email coincide con un usuario → 400 (un email tipeado jamás se convierte en broadcast masivo). Audita `PUSH_BROADCAST_SENT`.
+  - `GET /api/admin/notifications/recent` — listado cross-user (join aditivo con `users` para email/nombre, sin migración), excluye soft-deleted. Solo lectura.
+  - `DELETE /api/admin/notifications/[id]` — retracto admin (hard delete) + audit `NOTIFICATION_DELETED` con los valores viejos; 404 si no existe.
+- **Queries nuevas**: `listNotificationsAdmin` (con `AdminNotificationRow`), `getNotificationById`, `deleteNotificationAdmin` y `getUsersByEmails` (una sola query con `inArray`).
+- **UI**: `app/admin/notifications/page.tsx` (guard + fetch inicial + degradado sin tabla) + `broadcast-form.tsx` (título/mensaje/categoría/prioridad/modo) + `recent-list.tsx` (refresco manual + borrado con confirmación) + link condicional "Notificaciones" en el nav del back-office (patrón D11).
+- **Tests**: unit `notifications-broadcast.test.ts` (7: modos, refine, normalización de email, enums, límites) · API `tests/api/admin/notifications/broadcast.spec.ts` (401×3, 403 USER, 400×2, 404, happy SQL: broadcast→fila→recent→delete+audit) · E2E `tests/e2e/admin-notifications.spec.ts` (nav + flujo enviar→listar→eliminar con SQL final).
+
+**Estado Fase 2: 8/8 completados.** Sin migraciones de DB; 5 endpoints nuevos (avatar ×2 + notificaciones ×3); RMM **L2** intacto (recursos + verbos + códigos + errores estructurados, sin rutas nuevas ambiguas).
+
+## ✨ Seguridad Fase 0 + bugs latentes Fase 1 — 2026-12-26
+
+> status: released
+> release: v0.2
+> date: 2026-12-26
+> change_id: 2026-12-26-security-fase0-fase1
+> module: auth
+> tags: [security, auth, api, ui, blob, email, rate-limit]
+
+### Problema
+
+Revisión cross-repo (`@architect`, comparativa StreetMove / baches / educ-ate / padel-evaluation / ComprasA2A / agent-platform contra el skeleton) que encontró **4 fallos de seguridad verificados en el código del skeleton** y **3 bugs latentes**:
+
+1. **Account takeover en forgot/reset-password**: `POST /api/auth/forgot-password` y `/reset-password` aceptaban `{email, newPassword, confirmPassword}` y ejecutaban `updateUserPassword()` **sin validar ningún OTP** — con solo el email de una víctima se cambiaba su contraseña (rate limit 5/min por IP no lo impide en un ataque dirigido). El flujo UI mostraba un código, pero `verify-reset-code` solo hacía pre-check sin dejar estado server-side: el POST directo a `reset-password` lo bypaseaba. Contrato corregido en `baches`.
+2. **Brute-force ilimitado en el callback de credenciales**: `app/api/auth/[...nextauth]/route.ts` era `{GET,POST} = handlers` crudo → un atacante pegaba directo a `/api/auth/callback/credentials` evitando el preflight `/signin` (donde viven rate-limit y `failedAttempts→LOCKED`).
+3. **`apiHandler` ignoraba `error.status`**: devolvía 500 para todo, pese a que `lib/db/tenant.ts` exporta `TenantNotFoundError` (`status = 404`).
+4. **Email silencioso en producción**: si Resend respondía *"domain is not verified"*, `sendVerificationEmail` devolvía `{success: true}` → registro/verificación colgados sin código y sin error visible. Sin alternativa de envío para proyectos sin dominio verificado.
+5. **500 en `/` y `/login` con navLinks en el CMS** (bug latente): `Drawer.Content` de vaul ejecuta `document.body` en render → revienta en SSR. Solo lo salvaba que el seed trae `navLinks: []` (educ-ate lo sufrió en dev **y** prod).
+6. **Todo upload falla con store Blob privado** (bug latente): el cliente no envía `x-vercel-blob-access` y la API v12 asume `public` → 400 `Cannot use public access on a private store`.
+7. **Caida de Neon = 500 en todo el sitio público** (bug latente): `getCachedPage`/`getCachedNavigation`/`getCachedPosts`/`getCachedProducts` propagaban la excepción; el fallback solo se activaba si la página era `null`, no si lanzaba.
+
+### Solución Implementada
+
+**Fase 0 — seguridad (contratos de `baches`, port con preservación del patrón del skeleton):**
+
+- **0.1 Anti account-takeover**: `forgotPasswordSchema` ahora es `{email}` **`.strict()`** (rechaza `newPassword`); el route `forgot-password` solo genera y envía el código (cero mutación). `resetPasswordSchema` pasa a `{email, code, newPassword, confirmPassword}` y el route `reset-password` **valida el OTP contra `email_verifications` ANTES de hashear**, lo consume (uso único), revierte a `TEMPORARY`, borra sesiones y audita (`auditResetPassword`). `verify-reset-code` dejó de borrar el código en éxito (era un pre-check que dejaba al flujo legítimo sin código). UI: form de forgot queda email-only → redirect a `/reset-password?email=…`; el paso 2 del form envía `code`.
+- **0.2 Rate limit en el callback**: wrapper `POST` en `[...nextauth]/route.ts` que aplica `checkAuthRateLimit(request, "credentials")` (bucket nuevo, límite 10) **solo** a `/callback/credentials`; el resto de subrutas Auth.js delega sin límite para no romper flujos.
+- **0.3 `apiHandler`** respeta `error.status` cuando es 4xx/5xx válido; sin status sigue devolviendo 500 genérico (sin fuga de mensajes internos).
+- **0.4 Transporte de email**: `resolveEmailTransport()` puro con prioridad **smtp → resend → log** (+`nodemailer@^8`, compatible con el peer range de `@auth/core`), fallo **honesto** en producción (nunca más `success:true` silencioso) y `SMTP_*`/`EMAIL_FROM` documentados vacíos en `.env.example`.
+
+**Fase 1 — bugs latentes (patrones de `educ-ate` y `padel-evaluation`):**
+
+- **1.1 Header SSR-safe**: gate `mounted` (`useSyncExternalStore` con server-snapshot `false`) alrededor de `Drawer.Content` — Root/Trigger siguen viajando en el HTML del servidor; el panel solo monta tras hidratar.
+- **1.2 Blob auto-detect**: header `x-vercel-blob-access` con memo `public → private` — si el 400 es inequívoco (`private store`) se corrige y reintenta una vez; el modo queda recordado por proceso.
+- **1.3 Fallback de DB en páginas públicas**: home → hero estático; listados (blog/shop) → empty state; detalle `[slug]`/`blog/[slug]`/`shop/[slug]` → `notFound()` (404, no 500); layout público → `DEFAULT_NAVIGATION`. `getPublicDomainSettings()` ya nunca lanzaba (Fase E).
+
+Sin migraciones de DB, sin nuevos endpoints y sin cambios de guards/RBAC. Contratos **RMM L2** intactos: solo cambió el *shape* de los bodies de `forgot-password`/`reset-password` (documentado en `lib/api-docs/spec.ts`).
+
+### Archivos Modificados
+
+- `lib/auth/schemas.ts` (`forgotPasswordSchema` strict email-only, `resetPasswordSchema` con `code`)
+- `app/api/auth/forgot-password/route.ts` (email-only, sin mutación), `app/api/auth/reset-password/route.ts` (OTP autoritativo + consumo + audit), `app/api/auth/verify-reset-code/route.ts` (pre-check sin consumo), `app/api/auth/[...nextauth]/route.ts` (wrapper rate limit)
+- `lib/rate-limit.ts` (bucket `credentials: 10`), `lib/api-handler.ts` (`error.status`), `lib/email/send-verification.ts` (transporte smtp/resend/log)
+- `components/auth/forgot-password-form.tsx` (email-only), `components/auth/reset-password-form.tsx` (envía `code`), `components/layout/header.tsx` (gate SSR del drawer)
+- `lib/blob/client.ts` (`x-vercel-blob-access` + auto-detect)
+- `app/(public)/layout.tsx`, `app/(public)/page.tsx`, `app/(public)/[slug]/page.tsx`, `app/(public)/blog/page.tsx`, `app/(public)/blog/[slug]/page.tsx`, `app/(public)/shop/page.tsx`, `app/(public)/shop/[slug]/page.tsx` (fallbacks)
+- `app/(public)/forgot-password/page.tsx` (doc), `lib/i18n/dictionaries/es.ts` + `en.ts` (copy del flujo forgot)
+- `lib/api-docs/spec.ts` (contratos forgot/verify-reset/reset + schemas)
+- `package.json`/`pnpm-lock.yaml` (+`nodemailer`, +`@types/nodemailer`), `.env.example` (`SMTP_*`, `EMAIL_FROM`)
+- Tests helpers: `tests/api/auth/helpers.ts` (`insertVerificationCode`/`cleanupVerifications`), `tests/api/admin/marketing/helpers.ts` (IP única por `signIn`), `tests/e2e/auth-login.spec.ts` + `tests/e2e/change-password.spec.ts` (IP única de spec)
+
+### Tests
+
+- **Nuevos unit**: `tests/unit/auth/forgot-reset-schemas.test.ts` (10), `tests/unit/api-handler.test.ts` (4), `tests/unit/email-transport.test.ts` (9), `tests/unit/header-ssr.test.tsx` (4 — reproduce el `ReferenceError: document is not defined` sin el fix), `tests/unit/public-db-fallback.test.tsx` (4), bloque auto-detect en `tests/unit/blob-client.test.ts` (+4).
+- **Nuevos API**: `tests/api/auth/reset-password-guard.spec.ts` (guard: forgot strict 400, reset sin code 400, code inválido 400, anti-enumeración 200), `tests/api/auth/callback-rate-limit.spec.ts` (429 al 11º intento directo, bucket por IP, subrutas Auth.js sin límite); reescritos `forgot-password-happy.spec.ts` y `reset-password-happy.spec.ts` al contrato nuevo (OTP real en DB, password intacta en forgot, consumo único en reset).
+- **Nuevo E2E**: `tests/e2e/auth-reset-password.spec.ts` — flujo navegable forgot (solo email) → verify → reset → `/login` + aserciones SQL (TEMPORARY, hash nuevo, OTP consumido).
+- **Gates**: `tsc --noEmit` 0 · `lint` 0 errors · unit **1381 passed / 0 failed / 12 skipped**.
+
+### Variables de Entorno
+
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` — **opcionales** (vacíos por defecto = se usa Resend como hasta ahora). Si los tres primeros están completos, SMTP tiene prioridad en producción.
+
+### Notas de dependencias
+
+- **`nodemailer@^10.6.11`** (nueva dep runtime): se eligió 10.x porque los 3 advisories **high** de nodemailer quedan parcheados recién en `>=10.0.6` (con 8.x el gate `audit_deps` habría sumado 3 high). Con 10.x el delta de auditoría vs HEAD es **exactamente 0** (8 high + 1 critical + 35 moderate, todos preexistentes vía `cross-spawn`/`domutils`/`parse5`/`ws`/`minimatch`/`dompurify` — deuda ajena a este cambio; el gate `audit_deps` ya fallaba en HEAD).
+- **Peer warning conocido e inerte**: `@auth/core`/`next-auth` declaran `nodemailer@"^7.0.7 || ^8.0.5"`. El warning de pnpm es solo de resolución; Auth.js usa nodemailer **únicamente** en el provider `Email` (este proyecto usa `Credentials`) → el código nunca lo importa desde Auth.js.
+- Los call-sites de `sendVerificationEmail` toleran `success:false` (`resend-code` lo loguea y mantiene el 200 genérico anti-enumeración; `forgot-password` lo ignora con el mismo 200 genérico) — el cambio de semántica no altera respuestas.
+
 ## ✨ Migración Zod v3 → v4 (cierre del único CVE high restante) — 2026-11-11
 
 > status: released

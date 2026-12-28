@@ -73,6 +73,33 @@ test.describe("Admin dashboard — E2E /admin", () => {
     }
   });
 
+  test("mobile 390px: el nav del back-office no desborda el viewport (Fase 2.8)", async ({ page }) => {
+    test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (SQL real: sesión SUPER_ADMIN)");
+
+    const MOBILE_ADMIN = `e2e-admin-mobile-${Date.now()}@test.local`;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await createUser({ role: "SUPER_ADMIN", email: MOBILE_ADMIN, password: PASSWORD });
+    try {
+      await signIn(page.request, MOBILE_ADMIN, PASSWORD);
+      await page.goto("/admin");
+      await acceptTermsIfRedirected(page, "/admin");
+
+      // Sin scroll horizontal: el documento no excede el viewport.
+      const widths = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(widths.scrollWidth).toBeLessThanOrEqual(widths.innerWidth);
+
+      // Los links del nav quedan visibles (envueltos en varias filas).
+      const nav = page.getByRole("navigation", { name: "Back-office" });
+      await expect(nav.getByRole("link").first()).toBeVisible();
+      await expect(page.getByRole("link", { name: "Auditoría" })).toBeVisible();
+    } finally {
+      await deleteUserByEmail(MOBILE_ADMIN).catch(() => undefined);
+    }
+  });
+
   test("Con sesión USER → redirect a /dashboard (sin admin.access)", async ({ page }) => {
     test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL para crear sesión USER (SQL real)");
 

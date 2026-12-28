@@ -9,6 +9,9 @@
  *
  * Usage:
  *   node scripts/validate-harness.js --all          Run all gates
+ *   node scripts/validate-harness.js --all --resume Retoma: reusa los gates cacheables del checkpoint (.validation/checkpoint.json) si el estado de código no cambió desde la corrida previa — un kill/timeout a mitad de --all no obliga a reiniciar desde cero. Sin el flag el comportamiento sigue siendo idéntico al previo (fail-closed: sin git/checkpoint/hash distinto → corrida completa)
+ *   node scripts/validate-harness.js --impact auto Reduce los gates según la matriz de impacto del diff contra --risk-base-ref (default origin/main): shared-dep/riesgo HIGH/desconocido → gates completos; contrato API → +api_tests; UI → +e2e_tests+build; docs/tests → solo core. Sin el flag o con --all → sin cambios (fail-closed)
+ *   node scripts/validate-harness.js --all --retry-failed  Retoma + muestreo (implica --resume): los gates de Playwright (api_tests/e2e_tests) en FAIL del checkpoint re-ejecutan SOLO los tests fallidos vía --last-failed (sidecar .validation/last-run-{api,e2e}.json sellado con el stateHash vigente; si no hay sidecar fresco, hubo "did not run" o el cmd hizo drift → suite completa)
  *   node scripts/validate-harness.js --typecheck     Only typecheck
  *   node scripts/validate-harness.js --lint          Only lint
  *   node scripts/validate-harness.js --tests         Only unit tests

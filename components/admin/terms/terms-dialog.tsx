@@ -99,7 +99,10 @@ export function TermsDialog({
           {isEdit ? "Editar" : "Nueva versión"}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-w-2xl">
+      {/* Fix Fase 2.1: tope de altura + scroll interno (el texto completo del
+          borrador es de altura no acotada). */}
+      <DialogContent className="max-h-[85vh] flex flex-col max-w-2xl">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {isEdit ? `Editar borrador v${version?.versionNumber}` : "Nueva versión (borrador)"}
@@ -155,6 +158,7 @@ export function TermsDialog({
             Guardar
           </Button>
         </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

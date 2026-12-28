@@ -25,6 +25,8 @@ export async function GET(request: NextRequest) {
       offset: searchParams.get("offset") ?? undefined,
       actorId: searchParams.get("actorId") ?? undefined,
       action: searchParams.get("action") ?? undefined,
+      category: searchParams.get("category") ?? undefined,
+      targetUserId: searchParams.get("targetUserId") ?? undefined,
       from: searchParams.get("from") ?? undefined,
       to: searchParams.get("to") ?? undefined,
     });

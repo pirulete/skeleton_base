@@ -18,6 +18,11 @@ import {
 const USER_EMAIL = `e2e-login-${Date.now()}@test.local`;
 const USER_PASSWORD = "TestPass123!";
 
+// Fix Fase 0.2: el login real vía UI pega al callback de credenciales, que
+// tiene rate-limit por IP (10/h). IP única de spec → no comparte bucket con
+// el resto de la suite (bucket `unknown`).
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.88.1.10" } });
+
 test.describe("Auth login — E2E UI", () => {
   test.beforeEach(async () => {
     // El layout público (chrome CMS) consulta marketing_settings en SSR: sin

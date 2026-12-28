@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import type { UserStatus } from "@/lib/db/schema";
-import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 
 type UserRow = typeof users.$inferSelect;
 
@@ -194,4 +194,18 @@ export async function countUsersByRole(): Promise<Record<UserRole, number>> {
     result[row.role] = row.count;
   }
   return result;
+}
+
+/**
+ * Lookup por emails (broadcast admin, Fase 2.7) — una sola query con inArray.
+ * El email vive lowercase en DB (convención de registro), así que se
+ * normaliza antes de comparar. Solo columnas seguras (sin passwordHash).
+ */
+export async function getUsersByEmails(emails: string[]) {
+  if (emails.length === 0) return [];
+  const normalized = [...new Set(emails.map((email) => email.trim().toLowerCase()))];
+  return await db
+    .select({ id: users.id, email: users.email, firstName: users.firstName })
+    .from(users)
+    .where(inArray(users.email, normalized));
 }

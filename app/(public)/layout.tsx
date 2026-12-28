@@ -5,7 +5,12 @@ import { MarketingFooter } from "@/components/layout/footer"
 import { GoogleTagManager } from "@/components/analytics/google-tag-manager"
 import { CookieConsent } from "@/components/analytics/cookie-consent"
 import { getCachedNavigation } from "@/lib/marketing/cache"
+import { DEFAULT_NAVIGATION } from "@/lib/marketing/types"
 import { getPublicDomainSettings } from "@/lib/marketing/domain-settings"
+import { buildWebSiteJsonLd } from "@/lib/marketing/json-ld"
+import { getBaseUrl } from "@/lib/marketing/sitemap-builder"
+import { JsonLd } from "@/components/marketing/json-ld"
+import { getDictionary } from "@/lib/i18n/dictionaries"
 import { LocaleProvider } from "@/lib/i18n/locale-context"
 import { localizePath } from "@/lib/i18n/paths"
 import { getLocale } from "@/lib/i18n/server"
@@ -26,8 +31,13 @@ export default async function PublicLayout({
   children: React.ReactNode
 }>) {
   const locale = await getLocale()
+  // Fallback defensivo (Fase 1.3): una caída de Neon no debe 500ar todo el
+  // sitio público — se renderiza con la navegación por defecto.
   const [navigation, domain] = await Promise.all([
-    getCachedNavigation(locale),
+    getCachedNavigation(locale).catch((error: unknown) => {
+      console.error("[public] navigation no disponible (DB caída):", error)
+      return DEFAULT_NAVIGATION
+    }),
     getPublicDomainSettings(),
   ])
   // D9: el GTM solo se inyecta si el usuario aceptó las cookies (gate
@@ -38,11 +48,20 @@ export default async function PublicLayout({
     navLinks: localizeLinks(navigation.navLinks, locale),
     footerLinks: localizeLinks(navigation.footerLinks, locale),
   }
+  // Fase 2.6: JSON-LD WebSite en todas las páginas públicas (genérico,
+  // derivado de siteName + base URL).
+  const t = getDictionary(locale)
+  const websiteJsonLd = buildWebSiteJsonLd({
+    name: navigation.siteName || t.footer.siteNameFallback,
+    url: getBaseUrl(),
+    inLanguage: locale,
+  })
 
   return (
     <LocaleProvider locale={locale}>
       <div className="flex min-h-screen flex-col">
         <GoogleTagManager gtmId={consent === "accepted" ? domain.gtmId : null} />
+        <JsonLd data={websiteJsonLd} />
         <MarketingHeader navigation={localizedNavigation} locale={locale} />
         <main className="flex-1">{children}</main>
         <MarketingFooter

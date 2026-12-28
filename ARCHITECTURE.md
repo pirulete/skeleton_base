@@ -82,10 +82,11 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
     - `app/api/user/push/` — push subscriptions Web Push/VAPID (vapid-key, subscription, click)
     - `app/api/user/notifications/` — inbox (listado paginado, mark-read, soft-delete, unread-count, preferencias)
     - `app/api/user/change-password/` — cambio propio (guard `validatePasswordChange`; TEMPORARY → ACTIVE post-commit)
+    - `app/api/user/avatar/` — foto de perfil (POST multipart + DELETE idempotente; guard `guardUser`, MIME/tamaño validados, Blob con rollback si falla el UPDATE; fix Fase 2.5)
   - `app/api/public/` — endpoints públicos de marketing (lectura cacheada + contact con rate limit y persistencia en `contact_messages` + `galleries/[key]` galería cacheada)
   - `app/api/admin/` — endpoints admin (guard + auditoría obligatorios)
     - `app/api/admin/marketing/` — CRUD del CMS (pages, sections, blog, products, categories, settings, revalidate)
-    - `app/api/admin/notifications/` — settings globales de notificaciones (pushEnabled/inboxEnabled)
+    - `app/api/admin/notifications/` — settings globales (pushEnabled/inboxEnabled) + `broadcast` (envío manual: targets → inbox-first + push, `scope=subscribers` → solo push masivo) + `recent` (listado cross-user) + `[id]` (retracto admin, hard delete) — guard `notifications.manage` (fix Fase 2.7)
     - `app/api/admin/media/` — media library (GET list + POST upload, DELETE `[id]`; guard `media.manage`)
     - `app/api/admin/contacts/` — bandeja de contactos (GET list paginado + PATCH `[id]` triage; guard `contacts.view`)
     - `app/api/admin/galleries/` — galerías del CMS (GET/POST list-create, GET/PATCH/DELETE `[id]`, POST `images`, PATCH/DELETE `images/[imageId]`; guard `galleries.manage`)
@@ -93,13 +94,16 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
     - `app/api/admin/audit/` — visor de auditoría (SOLO GET list con filtros actor/action/from/to; guard `audit.view`; cero mutaciones)
 - `components/` — componentes React
   - `components/ui/` — primitivos shadcn/ui
-  - `components/auth/` — UI de auth (Fase L): `login-form.tsx` (signIn credentials redirect:false → sesión → `postLoginPath`), `register-form.tsx`, `verify-email-form.tsx` (OTP + resend cooldown), `forgot-password-form.tsx` (3 campos, contrato real destructivo), `reset-password-form.tsx` (2 pasos), `change-password-form.tsx` (Fase M: 3 campos, exige actual, éxito → sesión fresca + `postLoginPath`), `sign-out-button.tsx` (2 pasos: POST logout → signOut()), `auth-api-errors.ts` (mapAuthApiError puro status/código → clave dictionary)
+  - `components/auth/` — UI de auth (Fase L): `login-form.tsx` (signIn credentials redirect:false → sesión → `postLoginPath`), `register-form.tsx`, `verify-email-form.tsx` (OTP + resend cooldown), `forgot-password-form.tsx` (email-only — SOLO pide el código; fix anti-account-takeover 2026-12-26), `reset-password-form.tsx` (2 pasos; el paso 2 envía `code` — el route lo valida y consume), `change-password-form.tsx` (Fase M: 3 campos, exige actual, éxito → sesión fresca + `postLoginPath`), `sign-out-button.tsx` (2 pasos: POST logout → signOut()), `auth-api-errors.ts` (mapAuthApiError puro status/código → clave dictionary)
   - `components/marketing/` — render público del CMS: `blocks/` (11 block types), `block-renderer.tsx`, `section-block.tsx` (dispatcher `DOMAIN_BLOCKS`), `block-states.tsx`, `post-content.tsx`
-  - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul)
+  - `components/layout/` — header/footer/nav públicos del CMS (server-driven desde settings; `header.tsx` client con drawer móvil vaul) + `theme-provider.tsx`/`theme-toggle.tsx` (dark mode vía next-themes, Fase 4)
   - `components/notifications/` — infraestructura push/inbox client: `service-worker-registrar.tsx` (registra `/sw.js`), `push-soft-prompt.tsx`, `preference-toggles.tsx`, `notification-badge.tsx`, `notification-dropdown.tsx`, `notification-item.tsx`, `notification-filters.tsx`, `empty-state.tsx`
   - `components/admin/marketing/` — editor admin del CMS (Stack Builder, forms, listados)
   - `components/admin/media/` — media library (`media-grid.tsx` browse/borrar/copy-URL + `upload-dialog.tsx`)
   - `components/admin/contacts/` — bandeja de contactos (`contacts-table.tsx` filtro/paginación + `contact-detail-dialog.tsx` triage + `contact-status-badge.tsx`)
+  - `components/admin/notifications/` — back-office de notificaciones (`broadcast-form.tsx` envío manual con 3 modos + `recent-list.tsx` listado cross-user con retracto; fix Fase 2.7)
+  - `components/settings/` — área de cuenta `/settings` (`avatar-editor.tsx` subir/eliminar foto con compresión client-side; fix Fase 2.5)
+  - `components/admin/csv-export-button.tsx` — botón de exportación CSV con estados busy/error (fix Fase 2.4; consume `downloadCsvPaged` de `lib/utils.ts`)
   - `components/admin/galleries/` — galerías del CMS (`gallery-list.tsx` tabla/create/delete + `gallery-panel.tsx` detalle de imágenes + `gallery-upload-dialog.tsx` file XOR url)
   - `components/admin/users/` — gestión de usuarios (`users-table.tsx` filtros/A12 + `create-user-dialog.tsx` temporaryPassword 1 vez + `user-actions.tsx` Select rol + lock/unlock AlertDialog)
   - `components/admin/audit/` — visor de auditoría (`audit-table.tsx` solo lectura, actorEmail via join O4, metadata JSON colapsable)
@@ -113,16 +117,19 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
   - `lib/marketing/` — lógica del CMS: schemas Zod de block types, cache (`unstable_cache` + tags), slugs reservados, reorder
   - `lib/notifications/` — motor de notificaciones: `engine.ts` (inbox-first + dedup por groupId + dispatch), `events.ts` (tipos de evento), `priority.ts` (P1-P3 + TYPE_ICONS), `triggers.ts` (ejemplos: `account.welcome`, `account.email_verified`)
   - `lib/push/` — infraestructura Web Push: `sender.ts` (web-push + VAPID, manejo 404/410 → revoke), `preferences.ts` (canal/categoría), `push-log.ts` (log de envíos)
-  - `lib/modules/harness/` — módulos del harness de validación: `risk-policy.ts` (tipos RiskLevel/RiskResult)
+  - `lib/modules/harness/` — módulos del harness de validación: `risk-policy.ts` (tipos RiskLevel/RiskResult), `checkpoint.js` (retoma `--resume` + secuencia de gates con reuso), `impact.js`/`scope.js` (matriz diff→gates para `--impact`), `retry.js` (`--last-failed` para `--retry-failed`), `change-map.js` (parser de paths owned para `--impact <change_id>`), `checks/local.js` (checks de estado + `getChangedFiles`)
   - `lib/policy/` — reglas de riesgo: `risk-rules.js` (CJS, JSDoc types, patrones de archivos sensibles)
   - `lib/auth/` — guards, validaciones, schemas, funnel (`admin-guard.ts`, `password.ts`, `protected-routes.ts`, `post-login.ts` — `postLoginPath` puro: LOCKED→`/` · mustChange→`/change-password` (rama activa desde Fase M: claim derivado TEMPORARY+verificado) · TEMPORARY→`/verify-email` · ACTIVE+admin.access→`/admin` · resto→`/dashboard`)
-  - `lib/audit/` — helpers de auditoría (20+ eventos: auth, avatar, terms, push, notifications, marketing)
+  - `lib/audit/` — helpers de auditoría (20+ eventos: auth, avatar, terms, push, notifications, marketing) + `audit-categories.ts` (taxonomía de 7 categorías para el filtro `category` del visor — Fase 4)
+  - `lib/pii/` — `mask.ts`: máscara de PII (Ley 21.719, Fase 4) aplicada al log central de errores de `lib/api-handler.ts`; `audit_logs` NO se enmascara por diseño (el email del actor/target es negocio)
   - `lib/api-docs/` — spec OpenAPI de endpoints
   - `lib/blob/` — cliente Vercel Blob REST (`client.ts`: `blobPut`/`blobDelete`/`isBlobConfigured`, x-api-version 12, override `BLOB_API_URL`)
   - `lib/rate-limit.ts` — rate limiting por IP
   - `lib/validations/notifications.ts` — schemas Zod para endpoints de notificaciones
   - `lib/validations/media.ts` — schemas Zod de media (4 MB, allowlist MIME sin SVG, list query)
   - `lib/validations/contacts.ts` — schemas Zod de contactos (triage PATCH ≥1 campo, list query limit/offset/status)
+  - `lib/validations/avatar.ts` — schema del upload de avatar (JPG/PNG/WebP, ≤100KB — el archivo llega ya comprimido del client)
+  - `lib/avatar-compression.ts` — compresión client-side del avatar (canvas → JPEG ≤150×150, cover centrado; sin sharp)
   - `lib/validations/galleries.ts` — schemas Zod de galerías (key slug, create/update ≥1 campo, XOR file/url con host `*.vercel-storage.com`, tope 20 imágenes; reusa allowlist/MAX de media)
 
 ### Caché del CMS de Marketing
@@ -348,6 +355,15 @@ Reglas:
 ### Gates de Validación
 
 `node scripts/validate-harness.js --all` ejecuta: typecheck, lint, unit tests, API tests, E2E, build, secrets, SAST, api integration, code review, audit deps, env vars. Flag adicional `--mutation` (Stryker, opt-in) y auto-trigger del gate `mutation` cuando el diff es de riesgo HIGH.
+
+**Flags de eficiencia (Fase 3, 2026-12-27)** — todos **fail-closed**: sin el flag el comportamiento es idéntico al previo:
+
+- `--resume` — reusa los gates cacheables del checkpoint (`.validation/checkpoint.json`, escrito tras **cada** gate de forma atómica) si el `stateHash` (hash del contenido de los archivos cambiados, sin `.validation/` ni `production_artifacts/`) no cambió desde la corrida previa. Un kill a mitad de `--all` no obliga a reiniciar.
+- `--retry-failed` (implica `--resume`) — los gates de Playwright en FAIL re-ejecutan **solo los tests fallidos** vía `--last-failed`, guiados por el sidecar `.validation/last-run-{api,e2e}.json` sellado con el `stateHash`; sin sidecar fresco, con "did not run" o con drift del cmd → suite completa.
+- `--impact auto` — acorta los gates según la matriz de impacto del diff (`lib/modules/harness/impact.js`, clasificador puro): shared-dep/riesgo HIGH/desconocido → completos; contrato API → +`api_tests`; UI → +`e2e_tests`+`build`; docs → solo core.
+- Gate `api_tests` — precheck `scripts/db-latency.js`: DB degradada (avg > 300 ms) → suite saltada con warning; sin `DATABASE_URL` → se omite (la suite skipea SQL); con env pero inaccesible → falla.
+
+`node scripts/triage:sentry` y `node scripts/features:feedback` (Fase 3.4) cierran el loop post-release: issues abiertos de Sentry y features released sin feedback.
 
 El resultado se guarda en `.validation/status.json`. Si `status = "fail"`, **no se puede iniciar ningún workflow** hasta resolver.
 

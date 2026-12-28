@@ -41,8 +41,11 @@ export async function POST(request: NextRequest) {
 
     console.log("[auth] Código de verificación válido para:", validatedData.email);
 
-    // 3. Delete the used verification code
-    await deleteEmailVerification(validatedData.email);
+    // 3. NO borrar el código en éxito: la validación autoritativa y el consumo
+    //    único viven en reset-password (decide el borrado al aplicar la
+    //    contraseña). Este endpoint es un pre-check de UX; el código solo se
+    //    borra aquí en expiración (bloque anterior). Si se borraba aquí, el
+    //    flujo legítimo llegaba a reset-password sin código (fix Fase 0.1).
 
     // Return success response, indicating the code is valid and ready for password reset
     return NextResponse.json({

@@ -14,6 +14,12 @@ import {
   getPool,
   serverUp,
 } from "../marketing/helpers";
+import {
+  AUDIT_CATEGORY_IDS,
+  GENERIC_ACTIONS,
+  getCategorySet,
+  type AuditCategoryId,
+} from "@/lib/audit/audit-categories";
 
 const ADMIN_EMAIL = `admin-audit-${Date.now()}@test.local`;
 const TARGET_EMAIL = `audit-target-${Date.now()}@test.local`;
@@ -125,5 +131,69 @@ test.describe("Admin audit — happy-path con filtros", () => {
 
     const badLimit = await ctx!.get("/api/admin/audit?limit=999");
     expect(badLimit.status()).toBe(400);
+  });
+
+/** ¿El log cae en la categoría? (misma semántica que el query builder). */
+function matchesCategory(
+  log: { action: string; entityName: string },
+  id: AuditCategoryId
+): boolean {
+  const set = getCategorySet(id);
+  if (set.actions.includes(log.action)) return true;
+  return (
+    (GENERIC_ACTIONS as readonly string[]).includes(log.action) &&
+    set.entities.includes(log.entityName)
+  );
+}
+
+  test("Fase 4: category (incl. other) y targetUserId sobre logs reales", async () => {
+    test.skip(!(await serverUp()), `Servidor no disponible en ${BASE_URL}`);
+    test.skip(!targetId, "create de auditoría no corrió");
+
+    // 1) category=users → SOLO logs de la categoría (genérico CREATE sobre user)
+    const byCat = await ctx!.get("/api/admin/audit?category=users&limit=100");
+    expect(byCat.status()).toBe(200);
+    const catBody = await byCat.json();
+    expect(catBody.logs.length).toBeGreaterThan(0);
+    expect(
+      catBody.logs.every((l: { action: string; entityName: string }) =>
+        matchesCategory(l, "users")
+      )
+    ).toBe(true);
+    // El CREATE user real del beforeAll entra por la rama genérica.
+    expect(
+      catBody.logs.some(
+        (l: { action: string; entityName: string }) =>
+          l.action === "CREATE" && l.entityName === "user"
+      )
+    ).toBe(true);
+
+    // 2) category=other → negación: nada de lo que cubren las demás categorías
+    const byOther = await ctx!.get("/api/admin/audit?category=other&limit=100");
+    expect(byOther.status()).toBe(200);
+    const otherBody = await byOther.json();
+    expect(
+      otherBody.logs.every((l: { action: string; entityName: string }) =>
+        AUDIT_CATEGORY_IDS.filter((id) => id !== "other").every(
+          (id) => !matchesCategory(l, id)
+        )
+      )
+    ).toBe(true);
+
+    // 3) targetUserId → lo encuentra por entity_id (el usuario creado arriba)
+    const byTarget = await ctx!.get(`/api/admin/audit?targetUserId=${targetId}&limit=100`);
+    expect(byTarget.status()).toBe(200);
+    const targetBody = await byTarget.json();
+    expect(targetBody.logs.length).toBeGreaterThan(0);
+    expect(
+      targetBody.logs.every(
+        (l: { entityId: string; metadata: { targetUserId?: string } | null }) =>
+          l.entityId === targetId || l.metadata?.targetUserId === targetId
+      )
+    ).toBe(true);
+
+    // 4) uuid malformado y categoría fuera de la taxonomía → 400 Zod
+    expect((await ctx!.get("/api/admin/audit?targetUserId=no-uuid")).status()).toBe(400);
+    expect((await ctx!.get("/api/admin/audit?category=nada")).status()).toBe(400);
   });
 });

@@ -140,6 +140,9 @@ export function checkRegistrationRateLimit(request: NextRequest, email: string) 
  */
 const AUTH_LIMITS = {
   signin: 10,
+  // Fase 0.2: brute-force del callback de credenciales (bypass del preflight
+  // /signin). Bucket propio para no pisar el límite del preflight.
+  credentials: 10,
   "forgot-password": 5,
   "reset-password": 5,
   "resend-code": 3,

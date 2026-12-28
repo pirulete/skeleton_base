@@ -18,6 +18,10 @@ const TEMP_EMAIL = `e2e-cp-temp-${Date.now()}@test.local`;
 const TEMP_PASSWORD = "TempPass123!";
 const NEW_PASSWORD = "Definitiva456!";
 
+// Fix Fase 0.2: los 2 logins reales vía UI comparten el bucket `credentials`
+// (10/h por IP) — IP única de spec para no agotarlo entre corridas.
+test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.88.2.20" } });
+
 /** Inserta TEMPORARY + emailVerifiedAt (claim derivado activo, D1). */
 async function insertTemporaryVerified(email: string, password: string): Promise<void> {
   const hash = await bcrypt.hash(password, 10);

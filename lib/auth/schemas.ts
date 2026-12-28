@@ -57,24 +57,29 @@ export const stepUpVerifySchema = z.object({
 
 export type StepUpVerifyInput = z.infer<typeof stepUpVerifySchema>
 
-// Schema para resetear contraseña
+// Schema para resetear contraseña — el ÚNICO punto que aplica la contraseña.
+// Exige el código OTP (email+code) y valida server-side antes de hashear:
+// sin esto un POST directo tomaba control de la cuenta con solo el email
+// (fix anti-account-takeover, Fase 0.1 — contrato de baches).
 export const resetPasswordSchema = z.object({
   email: emailSchema,
-})
-
-export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
-
-// Schema para forgot-password (Fase L, D1): espejo EXACTO del schema inline
-// del route app/api/auth/forgot-password (min 8, sin regex de complejidad).
-// El route es destructivo en 1 request (cambia pass → TEMPORARY → OTP).
-export const forgotPasswordSchema = z.object({
-  email: emailSchema,
+  code: z.string().length(6, "El código de verificación debe tener 6 dígitos").regex(/^\d+$/, "El código debe ser numérico"),
   newPassword: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
   confirmPassword: z.string(),
 }).refine((data) => data.newPassword === data.confirmPassword, {
   message: "Las contraseñas no coinciden",
   path: ["confirmPassword"],
 })
+
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>
+
+// Schema para forgot-password: SOLO solicita el código (email-only + strict).
+// NUNCA acepta contraseñas — la mutación vive exclusivamente en reset-password.
+// `.strict()` rechaza campos extra (p. ej. newPassword) para cerrar el
+// account takeover por POST directo (fix Fase 0.1).
+export const forgotPasswordSchema = z.object({
+  email: emailSchema,
+}).strict()
 
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>
 

@@ -1,9 +1,10 @@
 /**
- * E2E — SEO técnico público: /sitemap.xml, /robots.txt y GTM condicional (AC1, AC2, AC4).
+ * E2E — SEO técnico público: /sitemap.xml, /robots.txt, GTM condicional (AC1, AC2, AC4),
+ * badge de versión (Fase 2.3) y JSON-LD WebSite (Fase 2.6).
  * Los sitemap/robots degradan a contenido estático sin DB → el test ES ejecutable
- * sin DATABASE_URL (R1). Skips ambientales documentados:
+ * sin DATABASE_URL (R1); desde el fix Fase 1.3 la home TAMBIÉN renderiza sin DB
+ * (fallback a DEFAULT_NAVIGATION + hero estático). Skips ambientales documentados:
  *  - servidor inaccesible en BASE_URL (probe /robots.txt, que no requiere DB);
- *  - Home no renderiza sin DATABASE_URL (getCachedNavigation/query fallan → 500);
  *  - gtm_id configurado en el entorno (env o settings DB) → test de ausencia de GTM.
  * @group e2e
  */
@@ -51,7 +52,7 @@ test.describe("SEO técnico — sitemap/robots/GTM", () => {
     const res = await page.goto("/");
     test.skip(
       res?.status() !== 200,
-      `Home no renderiza (${res?.status()}) — requiere DATABASE_URL (getCachedNavigation/query de la home)`
+      `Home no renderiza (${res?.status()}) — inesperado desde el fix Fase 1.3 (fallback sin DB)`
     );
     const html = await page.content();
     test.skip(
@@ -59,5 +60,27 @@ test.describe("SEO técnico — sitemap/robots/GTM", () => {
       "gtm_id configurado en este entorno (NEXT_PUBLIC_GTM_ID o settings DB) — la ausencia solo es verificable sin configurar"
     );
     expect(html).not.toContain("googletagmanager.com");
+  });
+
+  test("Footer muestra el badge de versión (Fase 2.3)", async ({ page }) => {
+    const res = await page.goto("/");
+    test.skip(res?.status() !== 200, `Home no renderiza (${res?.status()})`);
+    const badge = page.getByTestId("app-version");
+    await expect(badge).toBeVisible();
+    // v<versión> derivada de package.json + fecha de release (YYYY-MM-DD).
+    await expect(badge).toContainText(/v\d+\.\d+\.\d+/);
+    await expect(badge).toContainText(/\d{4}-\d{2}-\d{2}/);
+  });
+
+  test("Home emite JSON-LD WebSite parseable (Fase 2.6)", async ({ page }) => {
+    const res = await page.goto("/");
+    test.skip(res?.status() !== 200, `Home no renderiza (${res?.status()})`);
+    const raw = await page.locator('script[data-testid="json-ld"]').textContent();
+    expect(raw).toBeTruthy();
+    const data = JSON.parse(raw as string);
+    expect(data["@context"]).toBe("https://schema.org");
+    expect(data["@type"]).toBe("WebSite");
+    expect(typeof data.name).toBe("string");
+    expect(data.url).toMatch(/^https?:\/\//);
   });
 });

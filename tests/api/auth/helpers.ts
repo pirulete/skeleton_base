@@ -80,3 +80,34 @@ export async function cleanupTestUser(email: string, userId?: string) {
     [userId ?? "", email.toLowerCase()]
   );
 }
+
+/**
+ * Inserta un OTP de email_verifications directamente en DB (SQL real).
+ * Lo usan los tests de reset-password: el flujo legítimo lo crea el server
+ * vía /api/auth/forgot-password, pero el test de happy-path necesita un
+ * código conocido sin depender del envío de email.
+ * Devuelve el código de 6 dígitos insertado.
+ */
+export async function insertVerificationCode(
+  email: string,
+  opts: { code?: string; ttlMs?: number } = {}
+): Promise<string> {
+  const code = opts.code ?? String(Math.floor(100000 + Math.random() * 900000));
+  const expiresAt = new Date(Date.now() + (opts.ttlMs ?? 60 * 60 * 1000));
+  // email es UNIQUE en email_verifications → upsert para no chocar con un OTP
+  // previo del mismo email (ventana de test reutilizada).
+  await getPool().query(
+    `INSERT INTO email_verifications (email, code, expires_at)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (email) DO UPDATE SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at`,
+    [email.toLowerCase(), code, expiresAt]
+  );
+  return code;
+}
+
+/** Borra los OTP de un email (limpieza post-test). */
+export async function cleanupVerifications(email: string): Promise<void> {
+  await getPool()
+    .query(`DELETE FROM email_verifications WHERE email = $1`, [email.toLowerCase()])
+    .catch(() => undefined);
+}

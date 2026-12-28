@@ -142,3 +142,77 @@ describe("blobDelete", () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+/**
+ * Auto-detect del modo del store (fix Fase 1.2).
+ *
+ * La API v12 asume `public` si no se envía `x-vercel-blob-access` y un store
+ * privado rechaza con 400 `Cannot use public access on a private store` → sin
+ * el header, TODO upload fallaba con store privado.
+ * `jest.resetModules()` da una instancia fresca por test: `accessMode` vive a
+ * nivel de módulo.
+ */
+describe("blobPut — auto-detect del modo del store", () => {
+  const blobOk = { url: "u", downloadUrl: "d", pathname: "p", contentType: "text/plain" };
+  const privateStoreMsg =
+    "Cannot use public access on a private store. The store is configured with private access.";
+
+  it("envía x-vercel-blob-access: public por defecto", async () => {
+    jest.resetModules();
+    const { blobPut: freshPut } = await import("@/lib/blob/client");
+    process.env.BLOB_READ_WRITE_TOKEN = "tok";
+    (global.fetch as jest.Mock).mockResolvedValue(jsonRes(blobOk));
+
+    await freshPut("a.txt", Buffer.from("x"), "text/plain");
+
+    expect((global.fetch as jest.Mock).mock.calls[0][1].headers["x-vercel-blob-access"]).toBe(
+      "public"
+    );
+  });
+
+  it("400 'private store' → reintenta UNA vez con x-vercel-blob-access: private", async () => {
+    jest.resetModules();
+    const { blobPut: freshPut } = await import("@/lib/blob/client");
+    process.env.BLOB_READ_WRITE_TOKEN = "tok";
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(jsonRes({ error: { message: privateStoreMsg } }, 400))
+      .mockResolvedValueOnce(jsonRes(blobOk));
+
+    const out = await freshPut("a.txt", Buffer.from("x"), "text/plain");
+
+    expect(out.url).toBe("u");
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    const headers = (i: number) => (global.fetch as jest.Mock).mock.calls[i][1].headers;
+    expect(headers(0)["x-vercel-blob-access"]).toBe("public");
+    expect(headers(1)["x-vercel-blob-access"]).toBe("private");
+  });
+
+  it("el modo corregido se recuerda: el siguiente PUT ya entra en private sin reintentar", async () => {
+    jest.resetModules();
+    const { blobPut: freshPut } = await import("@/lib/blob/client");
+    process.env.BLOB_READ_WRITE_TOKEN = "tok";
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(jsonRes({ error: { message: privateStoreMsg } }, 400))
+      .mockResolvedValueOnce(jsonRes(blobOk))
+      .mockResolvedValueOnce(jsonRes(blobOk));
+
+    await freshPut("a.txt", Buffer.from("x"), "text/plain");
+    await freshPut("b.txt", Buffer.from("x"), "text/plain");
+
+    // 3 fetch en total: 400 + retry + el segundo ya directo
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect((global.fetch as jest.Mock).mock.calls[2][1].headers["x-vercel-blob-access"]).toBe(
+      "private"
+    );
+  });
+
+  it("otros 4xx NO disparan el reintento (solo el del store privado)", async () => {
+    jest.resetModules();
+    const { blobPut: freshPut } = await import("@/lib/blob/client");
+    process.env.BLOB_READ_WRITE_TOKEN = "tok";
+    (global.fetch as jest.Mock).mockResolvedValue(jsonRes({ error: "forbidden" }, 403));
+
+    await expect(freshPut("a.txt", Buffer.from("x"), "text/plain")).rejects.toThrow("403");
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+});

@@ -51,6 +51,18 @@ const baseRouteProtection = {
     allowedStatuses: ['ACTIVE'],
     description: 'Actualiza el perfil propio',
   },
+  'POST /api/user/avatar': {
+    guard: 'guardUser',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Sube/reemplaza foto de perfil (multipart; MIME/tamaño validados, upload a Blob con rollback si falla el UPDATE)',
+    audit: 'auditAvatarUploaded(user)',
+  },
+  'DELETE /api/user/avatar': {
+    guard: 'guardUser',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Elimina la foto de perfil (idempotente: sin avatar previo → 200 igual)',
+    audit: 'auditAvatarDeleted(user)',
+  },
   'POST /api/user/change-password': {
     guard: 'validatePasswordChange (guardUser + TEMPORARY requerido verificado)',
     allowedStatuses: ['TEMPORARY', 'ACTIVE'],
@@ -166,6 +178,29 @@ const baseRouteProtection = {
     roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Actualiza settings globales de notificaciones',
     audit: 'auditUpdate(notification_settings)',
+  },
+  'POST /api/admin/notifications/broadcast': {
+    guard: 'guardAdmin',
+    capability: 'notifications.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Envío manual: targetUserIds/targetEmails → inbox-first + push; scope=subscribers → solo push masivo (400 si ningún email coincide con un usuario)',
+    audit: 'auditPushBroadcastSent(broadcast)',
+  },
+  'GET /api/admin/notifications/recent': {
+    guard: 'guardAdmin',
+    capability: 'notifications.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Listado cross-user de notificaciones (solo lectura, excluye soft-deleted)',
+  },
+  'DELETE /api/admin/notifications/[id]': {
+    guard: 'guardAdmin',
+    capability: 'notifications.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN', 'ADMIN'],
+    description: 'Retracto admin: hard delete de una notificación del inbox de un usuario; 404 si no existe',
+    audit: 'auditNotificationDeleted(notification)',
   },
 
   // ─── AUTH STEP-UP — re-auth por password (Fase N, §1.4) ────────

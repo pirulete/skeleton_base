@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users, ClipboardList, ClipboardCheck } from "lucide-react"
+import { Bell, FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users, ClipboardList, ClipboardCheck } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
 import { redirectIfTermsPending } from "@/lib/auth/terms-guard"
 import { hasCapability } from "@/lib/auth/role-utils"
@@ -19,9 +19,12 @@ export default async function AdminLayout({
     <div className="min-h-screen">
       <IdleTimeoutWrapper />
       <header className="border-b border-border px-6 py-3">
-        <div className="flex items-center gap-4">
+        {/* Fix Fase 2.8: con 11+ links el nav desbordaba el viewport móvil
+            (~1100px de links en 390px) — flex-wrap en ambos niveles para que
+            los links pasen a varias filas en vez de recortarse/scroll horizontal. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <p className="text-sm font-medium">Back-office</p>
-          <nav aria-label="Back-office" className="flex items-center gap-3">
+          <nav aria-label="Back-office" className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Link
               href="/admin/marketing"
               className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -102,6 +105,15 @@ export default async function AdminLayout({
               >
                 <FileText className="h-4 w-4" aria-hidden />
                 Términos
+              </Link>
+            )}
+            {hasCapability(session.user.role, "notifications.manage") && (
+              <Link
+                href="/admin/notifications"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Bell className="h-4 w-4" aria-hidden />
+                Notificaciones
               </Link>
             )}
             {hasCapability(session.user.role, "audit.view") && (

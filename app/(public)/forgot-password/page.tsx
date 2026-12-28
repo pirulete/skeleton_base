@@ -8,7 +8,7 @@ import { getDictionary } from "@/lib/i18n/dictionaries"
 import { localizePath } from "@/lib/i18n/paths"
 import { getLocale } from "@/lib/i18n/server"
 
-/** Página de recuperación de contraseña (Fase L, D1 — 3 campos, contrato real). */
+/** Página de recuperación de contraseña (fix Fase 0.1 — solo email, pide código). */
 export default async function ForgotPasswordPage() {
   const session = await auth()
   if (session?.user) redirect(postLoginPath(session.user))

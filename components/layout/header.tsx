@@ -13,6 +13,9 @@ import { getDictionary } from "@/lib/i18n/dictionaries"
 import { localizePath } from "@/lib/i18n/paths"
 import type { NavigationData } from "@/lib/marketing/types"
 
+/** Subscribe vacío para `useSyncExternalStore` (gate SSR-safe, patrón app-sidebar). */
+const noopSubscribe = () => () => {}
+
 /**
  * Header público server-driven: logo, nav desktop (NavMenu) y drawer móvil (vaul).
  * Cuando el CMS está vacío renderiza fallback mínimo (sin links) para no
@@ -31,6 +34,11 @@ export function MarketingHeader({
 }) {
   const t = getDictionary(locale)
   const [open, setOpen] = React.useState(false)
+  // H6: `Drawer.Content` de vaul toca `document` en render → 500 en SSR en
+  // cuanto el CMS tiene navLinks (educ-ate lo sufrió en dev Y prod). Solo se
+  // monta tras hidratar (server-snapshot `false`, patrón app-sidebar.tsx).
+  // Root/Trigger no tocan `document`: viajan en el HTML del servidor.
+  const mounted = React.useSyncExternalStore(noopSubscribe, () => true, () => false)
 
   return (
     <header
@@ -65,28 +73,31 @@ export function MarketingHeader({
                   <MenuIcon />
                 </Button>
               </Drawer.Trigger>
-              <Drawer.Content className="fixed inset-y-0 right-0 z-50 flex w-72 flex-col border-l border-border bg-background p-4 outline-none">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-foreground">{t.header.menuTitle}</p>
-                  <Drawer.Close asChild>
-                    <Button variant="ghost" size="icon-sm" aria-label={t.header.closeMenu}>
-                      <XIcon />
-                    </Button>
-                  </Drawer.Close>
-                </div>
-                <nav aria-label={t.header.mobileNavLabel} className="mt-6 flex flex-col gap-1">
-                  {navigation.navLinks.map((item) => (
-                    <Drawer.Close key={item.href} asChild>
-                      <Link
-                        href={item.href}
-                        className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                      >
-                        {item.label}
-                      </Link>
+              {/* H6: solo `Drawer.Content` tras hidratar (toca `document` en render). */}
+              {mounted && (
+                <Drawer.Content className="fixed inset-y-0 right-0 z-50 flex w-72 flex-col border-l border-border bg-background p-4 outline-none">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-foreground">{t.header.menuTitle}</p>
+                    <Drawer.Close asChild>
+                      <Button variant="ghost" size="icon-sm" aria-label={t.header.closeMenu}>
+                        <XIcon />
+                      </Button>
                     </Drawer.Close>
-                  ))}
-                </nav>
-              </Drawer.Content>
+                  </div>
+                  <nav aria-label={t.header.mobileNavLabel} className="mt-6 flex flex-col gap-1">
+                    {navigation.navLinks.map((item) => (
+                      <Drawer.Close key={item.href} asChild>
+                        <Link
+                          href={item.href}
+                          className="rounded-md px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        >
+                          {item.label}
+                        </Link>
+                      </Drawer.Close>
+                    ))}
+                  </nav>
+                </Drawer.Content>
+              )}
             </Drawer.Root>
           )}
         </div>

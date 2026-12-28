@@ -50,6 +50,11 @@ next-env.d.ts
 # security reports
 .validation/semgrep-report.json
 
+# checkpoint de retoma del harness (--resume/--retry-failed) — estado runtime
+# local, nunca se commitea (el stateHash haría ruido en cada corrida)
+.validation/checkpoint.json
+.validation/last-run-*.json
+
 # playwright test results
 test-results/
 playwright-report/

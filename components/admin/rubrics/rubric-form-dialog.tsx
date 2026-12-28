@@ -128,7 +128,10 @@ export function RubricFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      {/* Fix Fase 2.1: la raíz NO scrollea (el X se ancla a ella); el scroll
+          vive en el wrapper interno con tope de altura. */}
+      <DialogContent className="max-h-[85vh] flex flex-col sm:max-w-2xl">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{isEdit ? "Editar rúbrica" : "Nueva rúbrica"}</DialogTitle>
           <DialogDescription>
@@ -218,6 +221,7 @@ export function RubricFormDialog({
             </div>
           </div>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

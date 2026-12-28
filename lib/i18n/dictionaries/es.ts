@@ -12,6 +12,7 @@ export const es = {
     langLabel: "Idioma:",
     langEs: "🇪🇸 ES",
     langEn: "🇺🇸 EN",
+    close: "Cerrar",
   },
   header: {
     /** Fallback de siteName en el link raíz (header.tsx). */
@@ -81,13 +82,11 @@ export const es = {
     },
     forgot: {
       title: "Recuperar contraseña",
-      description: "Define tu nueva contraseña. Si el email existe, recibirás un código de verificación.",
-      helper: "Este proceso cambia tu contraseña y envía un código de verificación a tu email.",
+      description: "Si el email existe, recibirás un código de verificación de 6 dígitos.",
+      helper: "La contraseña solo se cambia en el siguiente paso, con ese código. Nunca te pediremos la contraseña por email.",
       emailLabel: "Email",
-      newPassword: "Nueva contraseña",
-      confirmPassword: "Confirmar contraseña",
-      submit: "Cambiar contraseña",
-      submitting: "Procesando…",
+      submit: "Enviar código",
+      submitting: "Enviando…",
       successToast: "Si el email existe, recibirás un código de verificación.",
       haveCode: "¿Ya tienes un código?",
       reset: "Restablecer contraseña",

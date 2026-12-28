@@ -63,7 +63,10 @@ export function TermsAcceptanceModal({
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next) setOpen(true); }}>
-      <DialogContent showCloseButton={false} className="max-w-2xl">
+      {/* Fix Fase 2.1: tope de altura + scroll interno (los términos completos
+          son de altura no acotada; sin tope el final era inalcanzable). */}
+      <DialogContent showCloseButton={false} className="max-h-[85vh] flex flex-col max-w-2xl">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <form onSubmit={accept} className="space-y-4">
           <DialogHeader>
             <DialogTitle>{t.acceptanceTitle}</DialogTitle>
@@ -95,6 +98,7 @@ export function TermsAcceptanceModal({
             </Button>
           </DialogFooter>
         </form>
+        </div>
       </DialogContent>
     </Dialog>
   );

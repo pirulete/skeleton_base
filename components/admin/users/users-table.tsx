@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/table";
 import { CreateUserDialog } from "./create-user-dialog";
 import { UserActions } from "./user-actions";
+import { CsvExportButton } from "@/components/admin/csv-export-button";
+import { downloadCsvPaged } from "@/lib/utils";
 import { useAdminFetch } from "@/hooks/use-admin-fetch";
 import type { UserSafe } from "@/lib/db/queries/users";
 
@@ -112,6 +114,32 @@ function UsersTableInner({
   const users = data?.users ?? initialUsers;
   const total = data?.total ?? initialTotal;
 
+  // Fix Fase 2.4: exporta TODAS las filas del listado filtrado (pagina el
+  // endpoint con limit=100 hasta cubrir el total, no solo la página visible).
+  async function exportCsv() {
+    return downloadCsvPaged<UserSafe>(
+      `usuarios-${new Date().toISOString().slice(0, 10)}.csv`,
+      ["Nombre", "Email", "Rol", "Estado", "Creado"],
+      (u) => [
+        `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim(),
+        u.email,
+        u.role,
+        u.status,
+        u.createdAt ? new Date(u.createdAt).toISOString() : "",
+      ],
+      async (pageOffset) => {
+        const p = new URLSearchParams({ limit: "100", offset: String(pageOffset) });
+        if (filters.search) p.set("search", filters.search);
+        if (filters.role) p.set("role", filters.role);
+        if (filters.status) p.set("status", filters.status);
+        const res = await fetch(`/api/admin/users?${p.toString()}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = (await res.json()) as { users: UserSafe[]; total: number };
+        return { items: body.users, total: body.total };
+      }
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -162,7 +190,10 @@ function UsersTableInner({
               );
             })}
           </nav>
-          <CreateUserDialog onCreated={reload} />
+          <div className="flex flex-wrap items-center gap-2">
+            <CsvExportButton onExport={exportCsv} />
+            <CreateUserDialog onCreated={reload} />
+          </div>
         </div>
       </div>
 

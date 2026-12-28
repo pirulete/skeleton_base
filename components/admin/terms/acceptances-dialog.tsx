@@ -72,7 +72,10 @@ export function AcceptancesDialog({
         }
       }}
     >
-      <DialogContent className="max-w-2xl">
+      {/* Fix Fase 2.1: tope de altura + scroll interno (la tabla de
+          aceptaciones es de altura no acotada; Radix bloquea el scroll del body). */}
+      <DialogContent className="max-h-[85vh] flex flex-col max-w-2xl">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Aceptaciones — v{version?.versionNumber}</DialogTitle>
           <DialogDescription>
@@ -137,6 +140,7 @@ export function AcceptancesDialog({
             )}
           </>
         )}
+      </div>
       </DialogContent>
     </Dialog>
   );
