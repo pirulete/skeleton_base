@@ -2,6 +2,9 @@
  * Unit — Impact gates (Fase 3.2): clasificador puro paths → gates.
  * @jest-environment node
  */
+import * as fs from "fs";
+import * as path from "path";
+
 import * as impactModule from "@/lib/modules/harness/impact";
 import * as validateModule from "@/lib/modules/harness/validate";
 
@@ -199,7 +202,16 @@ describe("parseArgs + resolveImpactPaths", () => {
   });
 
   it("change_id real → paths del change-map (parser de ownership)", () => {
-    // Existe un change-map real en el repo (migración Zod v4).
+    // production_artifacts/ está en .gitignore: sin el archivo (checkout limpio
+    // de CI) el comportamiento correcto es el fail-closed con warning, que ya
+    // cubre el test anterior.
+    const fixture = path.join(
+      process.cwd(),
+      "production_artifacts",
+      "2026-11-11-zod-v4-migration",
+      "change-map.md"
+    );
+    if (!fs.existsSync(fixture)) return;
     const r = resolveImpactPaths("2026-11-11-zod-v4-migration");
     expect(r.warning).toBeNull();
     expect(r.source).toBe("change 2026-11-11-zod-v4-migration");

@@ -122,6 +122,10 @@ Sin extensión y sin \`/\` (prosa): \`palabrasuelta\`
       "2026-11-11-zod-v4-migration",
       "change-map.md"
     );
+    // production_artifacts/ está en .gitignore (evidencia local): en un
+    // checkout limpio (CI) no existe → el fixture inline de arriba es quien
+    // cubre el parser; acá solo se valida con un change-map real si hay.
+    if (!fs.existsSync(file)) return;
     const owned = parseOwnedFiles(fs.readFileSync(file, "utf8"));
     expect(owned.length).toBeGreaterThan(0);
     expect(owned.some((p) => p.startsWith("app/") || p.startsWith("lib/"))).toBe(true);
