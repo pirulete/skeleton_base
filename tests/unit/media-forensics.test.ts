@@ -18,7 +18,11 @@ describe("extractMediaMetadata (AC1)", () => {
     expect(meta).not.toBeNull();
     expect(meta?.lat).toBeCloseTo(-33.4523, 4);
     expect(meta?.lng).toBeCloseTo(-70.6512, 4);
-    expect(meta?.takenAt).toBe("2026-08-09T16:00:00.000Z");
+    // exifr parsea el EXIF naive ("2026:08:09 12:00:00") como hora LOCAL → el
+    // instante resultante depende del TZ del host (UTC→12:00Z, Tokyo→03:00Z,
+    // Santiago→16:00Z). Se espera el mismo cálculo que hace exifr para no
+    // acoplar el test a la TZ de la máquina (fallaba en CI = UTC).
+    expect(meta?.takenAt).toBe(new Date(2026, 7, 9, 12, 0, 0).toISOString());
   });
 
   it("retorna null para una foto sin EXIF (JPEG válido)", async () => {
