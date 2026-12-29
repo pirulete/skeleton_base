@@ -1,5 +1,39 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Reportes con filtros de fecha y drill-down — 2026-12-28
+
+> status: released
+> release: v0.2
+> date: 2026-12-28
+> change_id: 2026-12-28-reports-filters
+> module: dashboard
+> tags: [reports, ui, recharts, drill-down, e2e]
+
+### Problema
+
+`/admin/reports` (entregado en la hoja de ruta 1-3) era de solo lectura sin control: siempre mostraba los últimos 30 días y no había forma de ver **qué había detrás de cada barra**. StreetMove resuelve esto con filtros de fecha + dialogs de drill-down, pero sobre endpoints propios; el alcance del skeleton es **RSC sin endpoints nuevos**, así que había que resolverlo con `searchParams`.
+
+### Solución Implementada
+
+- **Filtros de fecha (server component, sin JS)** — `components/admin/reports/report-filters.tsx`: presets (Este mes / Mes pasado / Últimos 30 días / Este año) como **links GET** y un form GET con `from`/`to` (`<input type="date">`) + "Limpiar". Todo el cálculo de fechas es **UTC puro** (`parseDay`/`resolveWindow` de `lib/admin/report-metrics.ts`, sin `Intl` ni date-fns) para que el string `YYYY-MM-DD` signifique lo mismo en server y cliente.
+- **Ventana robusta** — `resolveWindow(from, to, now, defaultDays)`: sin fechas → últimos30 días; rango válido → se respeta (`days` calculado para el zero-fill); **fechas malformadas o rango invertido → `invalid: true` + default** con un aviso visible en la página (nunca un 500 ni un rango inventado en silencio). `parseDay` valida mes/día antes de `Date.UTC` (que desborda sin quejarse: `2026-13-45` → 2027-02-14).
+- **Drill-down** — `?detail=<kind>:<value>` con4 kinds (`day`, `category`, `action`, `status`): el RSC resuelve las filas (`resolveDetail`, con degradación a `null` ante cualquier basura o DB caída) y renderiza `ReportDetailDialog` (client) con el patrón de la Fase 2.1 (raíz `flex flex-col max-h-[85vh]` + wrapper con scroll). Al cerrar se limpia **solo** `detail` y se conserva el rango. Tope de100 filas con aviso explícito de truncamiento.
+- **Barras clickeables** — `ReportBarChart` acepta `detailKind`/`detailQuery` y un `detailValue` **precomputado por el RSC** en cada datum (los valores no cruzan la frontera RSC como funciones): clic → `router.push(?detail=kind:value)` con `cursor="pointer"`. Los4 charts son drill-down: día, categoría, acción y estado de usuario.
+- **Seguridad de la querystring**: `kind` fuera de los4, `value` fuera de la taxonomía o UUID malformado → `null` → sin diálogo y **200** (test explícito con `?detail=hack%3Aanything`).
+
+### Archivos Modificados
+
+- `lib/admin/report-metrics.ts` (+`parseDay`, `resolveWindow`, `shortDayLabel`, `ReportWindow`)
+- `components/admin/reports/report-filters.tsx` (nuevo), `components/admin/reports/report-detail-dialog.tsx` (nuevo), `components/admin/reports/report-bar-chart.tsx` (+drill-down)
+- `app/admin/reports/page.tsx` (searchParams, ventana, detalle, aviso de rango inválido)
+- `tests/unit/report-metrics.test.ts` (+9), `tests/e2e/admin-reports.spec.ts` (+4)
+
+### Tests
+
+- **Unit (28 total, +9)**: `parseDay` (válido/inválido/desbordamiento), `resolveWindow` (default30, rango válido,1 día, malformado, invertido, futuro), `shortDayLabel`.
+- **E2E (7 total, +4)**: preset → URL con `from/to` + "Limpiar"; fecha malformada → aviso + página renderiza; `?detail=status:ACTIVE` → diálogo con filas → cerrar limpia solo el detail; **clic en una barra** → navega al detalle (el `:` viaja como `%3A`); `?detail=hack%3Aanything` → 200 sin diálogo.
+- **Gates**: `tsc --noEmit` 0 · `lint` 0 errors (230 base) · unit **1664 passed / 0 failed** · api+e2e **423 passed / 0 failed** · build · coverage 95.2% · 11 checks 0 warnings.
+
 ## ✨ Fix — 404 real restaurado (preview + contenidos), OTP sin skew de timezone y tests E2E madurados con DB real — 2026-12-28
 
 > status: released

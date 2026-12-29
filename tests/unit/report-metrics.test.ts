@@ -8,6 +8,9 @@ import {
   countByCategory,
   countUsersByStatus,
   groupAuditByDay,
+  parseDay,
+  resolveWindow,
+  shortDayLabel,
   topActions,
   USER_STATUS_ORDER,
   type AuditMetricRow,
@@ -232,5 +235,72 @@ describe("countUsersByStatus", () => {
 
   it("USER_STATUS_ORDER documenta los 3 estados del enum", () => {
     expect([...USER_STATUS_ORDER]).toEqual(["TEMPORARY", "ACTIVE", "LOCKED"]);
+  });
+});
+
+describe("parseDay (YYYY-MM-DD → 00:00 UTC)", () => {
+  it("fecha válida → medianoche UTC del día", () => {
+    const d = parseDay("2026-12-28");
+    expect(d).not.toBeNull();
+    expect(d!.toISOString()).toBe("2026-12-28T00:00:00.000Z");
+  });
+
+  it("vacío/null/inválido → null (nunca lanza)", () => {
+    expect(parseDay(undefined)).toBeNull();
+    expect(parseDay(null)).toBeNull();
+    expect(parseDay("")).toBeNull();
+    expect(parseDay("28-12-2026")).toBeNull();
+    expect(parseDay("2026-12-28T10:00:00Z")).toBeNull();
+    expect(parseDay("2026-13-45")).toBeNull();
+  });
+});
+
+describe("resolveWindow (filtros de reportes)", () => {
+  const now = new Date("2026-06-15T13:45:00Z");
+
+  it("sin fechas → últimos 30 días terminando hoy (UTC)", () => {
+    const w = resolveWindow(undefined, undefined, now);
+    expect(w.days).toBe(30);
+    expect(w.to.toISOString()).toBe("2026-06-15T00:00:00.000Z");
+    expect(w.from.toISOString()).toBe("2026-05-17T00:00:00.000Z");
+    expect(w.toEndOfDay.getTime()).toBe(w.to.getTime() + 86_400_000 - 1);
+    expect(w.invalid).toBe(false);
+  });
+
+  it("rango válido → se respeta (desde ≤ hasta)", () => {
+    const w = resolveWindow("2026-06-01", "2026-06-10", now);
+    expect(w.from.toISOString()).toBe("2026-06-01T00:00:00.000Z");
+    expect(w.to.toISOString()).toBe("2026-06-10T00:00:00.000Z");
+    expect(w.days).toBe(10);
+    expect(w.invalid).toBe(false);
+  });
+
+  it("rango de1 día → days=1", () => {
+    expect(resolveWindow("2026-06-10", "2026-06-10", now).days).toBe(1);
+  });
+
+  it("fechas mal formadas → invalid=true + default (nunca un rango inventado)", () => {
+    const w = resolveWindow("no-fecha", undefined, now);
+    expect(w.invalid).toBe(true);
+    expect(w.days).toBe(30); // default
+  });
+
+  it("rango invertido (desde > hasta) → invalid=true + default", () => {
+    const w = resolveWindow("2026-06-20", "2026-06-01", now);
+    expect(w.invalid).toBe(true);
+    expect(w.days).toBe(30);
+  });
+
+  it("hasta en el futuro funciona (rango abierto hacia adelante)", () => {
+    const w = resolveWindow("2026-06-01", "2026-12-31", now);
+    expect(w.invalid).toBe(false);
+    expect(w.days).toBe(214);
+  });
+});
+
+describe("shortDayLabel", () => {
+  it("dd/MM en UTC", () => {
+    expect(shortDayLabel(new Date("2026-01-05T00:00:00Z"))).toBe("05/01");
+    expect(shortDayLabel(new Date("2026-12-28T23:59:59Z"))).toBe("28/12");
   });
 });

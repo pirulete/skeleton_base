@@ -187,3 +187,85 @@ export function countUsersByStatus(rows: Array<{ status: string }>): StatusDatum
 
   return [...known, ...unknown];
 }
+
+// ── Ventana de fechas y drill-down (Fase 4 — filtros de reportes) ────────────
+
+/** Día calendario en ms (UTC, sin DST). */
+const DAY_MS = 86_400_000;
+
+/**
+ * Parsea `YYYY-MM-DD` (fecha calendario UTC) → Date a las 00:00 UTC.
+ * `null`/vacío/inválido → null. Nunca lanza (los inputs vienen de la URL).
+ */
+export function parseDay(value: string | undefined | null): Date | null {
+  if (!value) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return null;
+  // Date.UTC desborda sin quejarse (2026-13-45 → 2027-02-14) → validamos
+  // los rangos antes de construir la fecha.
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(Number(m[1]), month - 1, day));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export type ReportWindow = {
+  /** Inclusivo, 00:00 UTC. */
+  from: Date;
+  /** Inclusivo, 00:00 UTC (día de `to`). */
+  to: Date;
+  /** `to` fin de día (para el filtro `lte` de createdAt). */
+  toEndOfDay: Date;
+  /** Cantidad de días calendario de la ventana (para zero-fill). */
+  days: number;
+  /** true si la URL traía fechas mal formadas o un rango invertido. */
+  invalid: boolean;
+};
+
+/**
+ * Ventana [from, to] de los reportes a partir de los searchParams.
+ * - Sin fechas → últimos `defaultDays` días (30) terminando hoy.
+ * - Con fechas válidas → el rango elegido (from > to ⇒ inválido → default).
+ * - Fechas mal formadas en la URL ⇒ `invalid: true` (la página lo muestra y
+ *   usa el default; nunca un 500 ni un rango inventado en silencio).
+ */
+export function resolveWindow(
+  fromParam?: string | null,
+  toParam?: string | null,
+  now: Date = new Date(),
+  defaultDays = 30
+): ReportWindow {
+  const parsedFrom = fromParam ? parseDay(fromParam) : null;
+  const parsedTo = toParam ? parseDay(toParam) : null;
+  const inverted = Boolean(parsedFrom && parsedTo && parsedFrom > parsedTo);
+  const invalid =
+    Boolean(fromParam && !parsedFrom) || Boolean(toParam && !parsedTo) || inverted;
+
+  const todayKey = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  );
+  const to = parsedTo && !invalid ? parsedTo : todayKey;
+  const from =
+    parsedFrom && !invalid && parsedFrom <= to
+      ? parsedFrom
+      : new Date(to.getTime() - (defaultDays - 1) * DAY_MS);
+
+  const days = Math.round((to.getTime() - from.getTime()) / DAY_MS) + 1;
+  return {
+    from,
+    to,
+    toEndOfDay: new Date(to.getTime() + DAY_MS - 1),
+    days,
+    invalid,
+  };
+}
+
+/**
+ * Formato `dd/MM` para el detalle (sin Intl — misma convención que el eje X).
+ */
+export function shortDayLabel(value: Date): string {
+  const dd = String(value.getUTCDate()).padStart(2, "0");
+  const mm = String(value.getUTCMonth() + 1).padStart(2, "0");
+  return `${dd}/${mm}`;
+}
