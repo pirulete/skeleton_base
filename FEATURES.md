@@ -1,5 +1,64 @@
 # FEATURES — Registro de Cambios
 
+## ✨ Hoja de ruta 1-3 — Dashboard real + reportes, perfil en `/settings`, multi-tenancy activado — 2026-12-28
+
+> status: released
+> release: v0.2
+> date: 2026-12-28
+> change_id: 2026-12-28-roadmap-dashboard-profile-tenancy
+> module: dashboard
+> tags: [dashboard, reports, recharts, settings, profile, multi-tenancy, auth]
+
+### Problema
+
+Revisión del skeleton "para los siguientes proyectos" (2026-12-28) detectó3 huecos de arranque:
+
+1. **`/dashboard` era un placeholder** (`<h1>Dashboard</h1>` + link "Salir") y `recharts@2.15.4` estaba instalado **sin ningún uso** — el primer pantallón de cualquier proyecto no existía y el admin no tenía ninguna vista analítica.
+2. **`PUT /api/user/profile` existía y estaba documentado pero tenía 0 callers** — nombre y teléfono no se podían editar desde la UI (solo por API).
+3. **Multi-tenancy dormido** (Fase P): `resolveTenantSlug` leía la cookie **cruda**, ningún route handler llamaba la resolución, no había registro de tenants (el provision creaba el schema pero la fila faltaba → 404) y faltaba la capability de administración.
+
+### Solución Implementada
+
+**1. Dashboard real + reportes con recharts**
+- **`/dashboard`** (RSC, **cero endpoints nuevos**): estado de cuenta (email + badges rol/estado + link a editar perfil), notificaciones sin leer (`getUnreadCount`), estado de T&C (versión vigente + aceptación), accesos rápidos y los **últimos 5 eventos de auditoría propios** (`actorId = session.user.id`). 4 queries en paralelo con `.catch` a defaults → empty states honestos, nunca métricas inventadas.
+- **`/admin/reports`** (nuevo, guard `audit.view` — la data de auditoría no se expone a ADMIN/EDITOR):4 BarCharts — **actividad por día** (30 días UTC con zero-fill; ventana paginada con tope de 1000 filas y **aviso explícito de truncamiento**, no finge exhaustividad), **eventos por categoría** (taxonomía de la Fase 4), **top 10 acciones** (desempate alfabético determinista) y **usuarios por estado** (los3 estados siempre presentes + aviso si supera el tope de 100).
+- Agregación en **funciones puras** `lib/admin/report-metrics.ts` (unit-testeable sin DB, fechas UTC sin `Intl` → sin mismatch server/client) + un único client component `ReportBarChart` (`role="img"` + `aria-label` + empty state) — sin endpoints, sin api-docs, sin duplicar 4 charts idénticos.
+
+**2. Edición de perfil en `/settings`**
+- `components/settings/profile-form.tsx` consume el **endpoint existente** `PUT /api/user/profile`: nombre + apellidos (validación client-side con `updateProfileSchema` real: min 2, solo letras) y teléfono (opcional; **vacío = sin cambio** porque el schema no admite null). Errores Zod del server mapeados por campo, toast + `router.refresh()` en éxito.
+- Sección **Perfil** nueva en `/settings`; `canEdit` apaga el form para TEMPORARY.
+- **Fix de contrato**: `protected-routes.ts` declaraba `allowedStatuses: ['ACTIVE']` para ese PUT pero el route solo usa `guardUser` (permite TEMPORARY) → se alinea el **doc al código** (editar nombre propio es inofensivo y `/settings` ya renderiza para TEMPORARY), no se cambia el guard.
+- Helper de tests `createUser` +`status?` opcional (aditivo).
+
+**3. Multi-tenancy activado (Fase Q sobre el scaffold de la Fase P)**
+- **Cookie firmada** `lib/tenant/cookie.ts`: HMAC-SHA256 con `NEXTAUTH_SECRET`, `timingSafeEqual`, fail-closed; **sin bind de membresía** porque D1 prohibió `user_tenants` — la cookie *selecciona* schema, no otorga roles (documentado; el bind llega con el RBAC por tenant de la Fase R).
+- **`resolveTenantSlug` verifica la firma** (la crudeza documentada de P quedó resuelta): valor sin firmar/tampeado ⇒ `null` → siguiente nivel de precedencia.
+- **`POST/DELETE /api/user/tenant/resolve`** (guard `guardUser`): solo `status='ACTIVE'` emite cookie; inexistente y SUSPENDED → **mismo 404** (anti-oráculo); slug malformado → 400 Zod.
+- **CRUD admin** `GET/POST /api/admin/tenants` + `PATCH [id]` con capability nueva **`platform.tenants.manage`** (solo SUPER_ADMIN, audit en toda mutación, slug `app_template` reservado con test anti-drift) + página `/admin/tenants` con banner degradado si falta la tabla 0010. Sin `DELETE`: la baja operativa es `status=SUSPENDED` (borrar dejaría el schema Postgres huérfano).
+- **Retrocompat D3 intacta**: sin cookie/header/subdominio/env → `resolveTenantSlug` → `null` → nadie llama `withTenant` → `lib/db/index.ts`, `schema.ts` y `drizzle/` **byte-idénticos**; cero migraciones nuevas (la 0010 ya existía). La cookie cruda pre-firma ahora es **inerte**.
+
+### Archivos Modificados
+
+- **Dashboard/reports**: `app/(app)/dashboard/page.tsx` (placeholder → real), `app/admin/reports/page.tsx` (nuevo), `components/admin/reports/report-bar-chart.tsx` (nuevo), `lib/admin/report-metrics.ts` (nuevo), `.gitignore` (`reports/` → `/reports/`: el patrón sin anclar ocultaba `app/admin/reports/` de `git status`; el output de Stryker en raíz sigue ignorado)
+- **Perfil**: `components/settings/profile-form.tsx` (nuevo), `app/(app)/settings/page.tsx`, `lib/auth/protected-routes.ts` (doc PUT profile), `tests/api/admin/marketing/helpers.ts` (+`status?`)
+- **Multi-tenancy**: `lib/tenant/cookie.ts`, `lib/validations/tenant.ts`, `lib/db/queries/tenant-queries.ts` (+CRUD), `lib/db/tenant.ts` (cookie verificada), `lib/auth/role-utils.ts` (+capability), `app/api/user/tenant/resolve/route.ts`, `app/api/admin/tenants/route.ts` + `app/api/admin/tenants/[id]/route.ts`, `app/admin/tenants/page.tsx`, `components/admin/tenants/tenants-table.tsx` + `components/admin/tenants/create-tenant-dialog.tsx`, `lib/api-docs/paths/tenants.ts` + `lib/api-docs/schemas/tenants.ts` (compose en `spec.ts`), `lib/auth/protected-routes.ts` (+5)
+- **Nav**: `app/admin/layout.tsx` +2 links condicionales (**Reportes** con `audit.view`, **Tenants** con `platform.tenants.manage`)
+
+### Tests
+
+- **Nuevos unit**: `tests/unit/report-metrics.test.ts` (19), `tests/unit/settings-profile.test.tsx` (7), `tests/unit/tenant-cookie.test.ts` (14), `tests/unit/tenant-validations.test.ts` (10), `tests/unit/role-utils-tenant.test.ts` (6)
+- **Actualizados**: `role-utils.test.ts` (matriz 10→11), `protected-routes-composition.test.ts` (44→49), `db/tenant-queries.test.ts` (+13 CRUD), `tenant-resolution.test.ts` (cookies firmadas)
+- **API (skipean sin DATABASE_URL)**: `tests/api/user/profile.spec.ts` (401×2, happy SQL, 400 nameSchema, TEMPORARY→200), `tests/api/admin/tenants/{guard,tenants-happy}.spec.ts`
+- **E2E (skipean sin DATABASE_URL)**: `tests/e2e/dashboard.spec.ts` (ya no es placeholder), `tests/e2e/admin-reports.spec.ts` (4 charts), `tests/e2e/settings.spec.ts` (+editar perfil → persiste en DB), `tests/e2e/admin-tenants.spec.ts`
+- **Gates**: `tsc --noEmit` 0 · `lint` 0 errors (230 warnings de base) · unit **1592+ passed / 0 failed** · build · api+e2e · coverage · docs/features/artifacts/evidence ✅
+
+### Pendientes / decisiones
+
+- **0010 pendiente de apply en Neon**: sin la tabla, `GET /api/admin/tenants` → 500 (la página muestra el banner y los tests skipean) — verificar apply en deploy.
+- **Fase R (multi-tenancy)**: wiring de consumidores con `withTenant` en route handlers, RBAC por tenant (`user_tenants`) + bind de membresía en la cookie, y `assertTenantExists` validando `status` (hoy un SUSPENDED pasaría si el slug llega por subdominio/env — el chequeo ACTIVE está solo en el resolve).
+- Cookie host-only: si el flujo de selección cruza subdominios hay que añadir `domain`.
+- Reportes sin filtros de fecha ni drill-down ( StreetMove los tiene con endpoints propios; acá el alcance fue RSC sin endpoints).
+
 ## ✨ Fase 3 (cross-repo) — Harness: `--resume`, `--impact`, `--retry-failed`, precheck de DB y Loop Engineering — 2026-12-27
 
 > status: released

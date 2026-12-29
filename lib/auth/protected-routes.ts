@@ -19,6 +19,7 @@
  *   rubrics.manage       → SUPER_ADMIN | ADMIN (Fase R)
  *   users.manage         → SUPER_ADMIN
  *   audit.view           → SUPER_ADMIN
+ *   platform.tenants.manage → SUPER_ADMIN (Fase Q)
  *
  * Guards disponibles (lib/auth/admin-guard.ts):
  *   - guardUser(session)                  → 401 / 403 LOCKED (TEMPORARY y ACTIVE)
@@ -48,8 +49,12 @@ const baseRouteProtection = {
   },
   'PUT /api/user/profile': {
     guard: 'guardUser',
-    allowedStatuses: ['ACTIVE'],
-    description: 'Actualiza el perfil propio',
+    // Alineado al código (2026-12-28): el route solo llama guardUser →
+    // TEMPORARY también puede editar nombre/teléfono propios (inofensivo y
+    // coherente con /settings, que renderiza para TEMPORARY). El doc decía
+    // ACTIVE; se corrige el doc, no se cambia el guard.
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Actualiza el perfil propio (nombre/teléfono; email inmutable)',
   },
   'POST /api/user/avatar': {
     guard: 'guardUser',
@@ -201,6 +206,45 @@ const baseRouteProtection = {
     roles: ['SUPER_ADMIN', 'ADMIN'],
     description: 'Retracto admin: hard delete de una notificación del inbox de un usuario; 404 si no existe',
     audit: 'auditNotificationDeleted(notification)',
+  },
+
+  // ─── USER TENANT — selección de tenant (Fase Q) ─────────────────
+  'POST /api/user/tenant/resolve': {
+    guard: 'guardUser',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Selecciona tenant: slug contra public.tenants con status ACTIVE → 200 + cookie firmada tenant_slug; inexistente o SUSPENDED → 404 genérico (anti-oráculo)',
+  },
+  'DELETE /api/user/tenant/resolve': {
+    guard: 'guardUser',
+    allowedStatuses: ['TEMPORARY', 'ACTIVE'],
+    description: 'Limpia la cookie tenant_slug (idempotente; vuelve a la precedencia normal D3)',
+  },
+
+  // ─── ADMIN TENANTS — registro/CRUD (Fase Q, solo SUPER_ADMIN) ──
+  // D1: sin RBAC por tenant ni tabla user_tenants — la autorización sigue
+  // siendo esta capability matrix.
+  'GET /api/admin/tenants': {
+    guard: 'guardAdmin',
+    capability: 'platform.tenants.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Lista tenants paginados (limit/offset; sin filtros)',
+  },
+  'POST /api/admin/tenants': {
+    guard: 'guardAdmin',
+    capability: 'platform.tenants.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Registra tenant (201; 400 slug inválido/reservado app_template; 409 slug duplicado). NO crea el schema Postgres (provision-tenant.ts aparte)',
+    audit: 'auditCreate(tenant)',
+  },
+  'PATCH /api/admin/tenants/[id]': {
+    guard: 'guardAdmin',
+    capability: 'platform.tenants.manage',
+    allowedStatuses: ['ACTIVE'],
+    roles: ['SUPER_ADMIN'],
+    description: 'Actualiza name/status (ACTIVE|SUSPENDED; ≥1 campo); 404 id inexistente/malformado',
+    audit: 'auditUpdate(tenant)',
   },
 
   // ─── AUTH STEP-UP — re-auth por password (Fase N, §1.4) ────────

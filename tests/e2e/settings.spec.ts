@@ -128,4 +128,35 @@ test.describe("Settings — E2E /settings", () => {
       await deleteUserByEmail(email).catch(() => undefined);
     }
   });
+
+  test("editar perfil: nombre y apellidos → guardar → persiste en DB", async ({ page }) => {
+    const email = `e2e-profile-${Date.now()}@test.local`;
+    await createUser({ role: "USER", email, password: PASSWORD });
+    try {
+      await signIn(page.request, email, PASSWORD);
+      await page.goto("/settings");
+      await acceptTermsIfRedirected(page, "/settings");
+
+      // Form de perfil (punto 2 de la hoja de ruta) — consume PUT /api/user/profile.
+      await page.getByLabel("Nombre", { exact: true }).fill("Perfil");
+      await page.getByLabel("Apellidos").fill("Editado");
+      await page.getByRole("button", { name: "Guardar cambios" }).click();
+
+      await expect(page.getByText("Perfil actualizado")).toBeVisible({ timeout: 10_000 });
+
+      // SQL real: persistió.
+      const { rows } = await getPool().query(
+        `SELECT first_name, last_name FROM users WHERE email = $1`,
+        [email.toLowerCase()]
+      );
+      expect(rows[0].first_name).toBe("Perfil");
+      expect(rows[0].last_name).toBe("Editado");
+
+      // La página refrescada muestra los nuevos valores (router.refresh).
+      await page.reload();
+      await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Perfil");
+    } finally {
+      await deleteUserByEmail(email).catch(() => undefined);
+    }
+  });
 });

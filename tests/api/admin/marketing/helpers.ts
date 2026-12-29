@@ -39,14 +39,14 @@ export function getPool(): Pool {
   return pool;
 }
 
-export async function createUser(opts: { role: "USER" | "ADMIN" | "EDITOR" | "SUPER_ADMIN"; email: string; password: string }) {
+export async function createUser(opts: { role: "USER" | "ADMIN" | "EDITOR" | "SUPER_ADMIN"; email: string; password: string; status?: "TEMPORARY" | "ACTIVE" }) {
   const pool = getPool();
   const hash = await bcrypt.hash(opts.password, 10);
   await pool.query(
     `INSERT INTO users (id, email, first_name, last_name, password_hash, status, role, email_verified_at, created_at, updated_at)
-     VALUES (gen_random_uuid(), $1, 'Test', 'User', $2, 'ACTIVE', $3, now(), now(), now())
-     ON CONFLICT (email) DO UPDATE SET role = $3, status = 'ACTIVE', password_hash = $2`,
-    [opts.email, hash, opts.role]
+     VALUES (gen_random_uuid(), $1, 'Test', 'User', $2, $4, $3, now(), now(), now())
+     ON CONFLICT (email) DO UPDATE SET role = $3, status = $4, password_hash = $2`,
+    [opts.email, hash, opts.role, opts.status ?? "ACTIVE"]
   );
 }
 
@@ -146,6 +146,19 @@ export async function draftsTableReady(): Promise<boolean> {
     const { rows } = await getPool().query(
       `SELECT column_name FROM information_schema.columns
        WHERE table_name = 'marketing_section_drafts' AND column_name = 'page_id'`
+    );
+    return rows.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** True si la migración 0010 está apply (public.tenants existe con columna status). */
+export async function tenantsTableReady(): Promise<boolean> {
+  try {
+    const { rows } = await getPool().query(
+      `SELECT column_name FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'tenants' AND column_name = 'status'`
     );
     return rows.length > 0;
   } catch {

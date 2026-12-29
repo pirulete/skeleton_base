@@ -1,6 +1,10 @@
 import { sql } from "drizzle-orm";
 import { db } from "./index";
 import { findTenantBySlug } from "./queries/tenant-queries";
+// Import circular deliberado (cookie.ts ⇄ tenant.ts): ambas referencias se
+// resuelven DENTRO de funciones (nunca en el top-level del módulo), así que
+// el ciclo se cierra en tiempo de llamada. Evita duplicar `sanitizeTenantSlug`.
+import { parseTenantCookieValue } from "@/lib/tenant/cookie";
 
 /**
  * Resolución de tenant por request + mecanismo `withTenant` (Fase P — scaffold
@@ -21,13 +25,20 @@ import { findTenantBySlug } from "./queries/tenant-queries";
  *   path-injection en `search_path`).
  * - `assertTenantExists` valida contra `public.tenants` → sin fila = 404.
  *
- * En Fase P NINGÚN route handler llama la resolución (dormante): `db` base
- * queda byte-igual. El wiring llega en Q/R en el route handler, como primera
- * línea antes del primer query (nunca proxy/Edge ni lazy mágico).
+ * - Cookie `tenant_slug` **firmada** (Fase Q, `lib/tenant/cookie.ts`):
+ *   HMAC-SHA256 + `timingSafeEqual`, fail-closed ⇒ un valor sin firmar o
+ *   tampeado se ignora y se baja al siguiente nivel de precedencia.
+ *
+ * Ningún route handler invoca la resolución todavía (la Fase Q firma la cookie
+ * y agrega el CRUD de tenants, pero no cablea consumidores): `db` base sigue
+ * byte-igual y el wiring con `withTenant` llega en Fase R, en el route handler
+ * como primera línea antes del primer query (nunca proxy/Edge ni lazy mágico).
  */
 
 const SLUG_RE = /^[a-z0-9_]{2,100}$/;
 const HEADER_NAME = "x-tenant-slug";
+// ≡ TENANT_COOKIE (lib/tenant/cookie.ts). Const local a propósito: el import de
+// cookie.ts es circular y solo debe resolverse dentro de funciones, no aquí.
 const COOKIE_NAME = "tenant_slug";
 
 /** Valida que un slug sea un identificador seguro (anti path-injection en search_path). */
@@ -46,9 +57,10 @@ function isHeaderAllowed(): boolean {
  * Resuelve el tenant del request (orden de precedencia — D4):
  * 1. header `x-tenant-slug` (solo si `TENANT_ALLOW_HEADER` ∈ {1,true}; default OFF)
  * 2. subdominio `<slug>.<NEXT_PUBLIC_TENANT_BASE_DOMAIN>` o `<slug>.localhost[:puerto]` (dev)
- * 3. cookie `tenant_slug` (leída cruda en P; firma/escritura = Fase Q)
+ * 3. cookie `tenant_slug` **firmada** (HMAC-SHA256 — Fase Q: la crudeza de P
+ *    quedó resuelta; valor sin firmar/tampeado ⇒ `null` y se baja al nivel 4)
  * 4. env `TENANT_DEFAULT_SLUG` (vacío ⇒ `null`)
- * 5. `null` = single-tenant (default real de Fase P)
+ * 5. `null` = single-tenant (default real)
  *
  * Candidato malformado ⇒ se ignora y se baja al siguiente (nunca se devuelve un
  * slug sin sanitizar). No valida contra la DB: los handlers (Q/R) llaman
@@ -63,7 +75,9 @@ export async function resolveTenantSlug(req: Request): Promise<string | null> {
   const subdomain = sanitizeTenantSlug(extractSubdomain(req.headers.get("host") ?? ""));
   if (subdomain) return subdomain;
 
-  const cookieSlug = sanitizeTenantSlug(parseCookie(req.headers.get("cookie"), COOKIE_NAME));
+  const cookieSlug = parseTenantCookieValue(
+    parseCookie(req.headers.get("cookie"), COOKIE_NAME)
+  );
   if (cookieSlug) return cookieSlug;
 
   return sanitizeTenantSlug(process.env.TENANT_DEFAULT_SLUG);
@@ -89,7 +103,7 @@ export function extractSubdomain(host: string): string | null {
   return sanitizeTenantSlug(rest);
 }
 
-/** Lee un valor del header `cookie` (parseo crudo, sin firma — firma = Fase Q). */
+/** Lee un valor del header `cookie` (solo extrae el valor; la verificación de firma la hace `parseTenantCookieValue` en `resolveTenantSlug`). */
 export function parseCookie(cookieHeader: string | null, name: string): string | null {
   if (!cookieHeader) return null;
   for (const part of cookieHeader.split(";")) {

@@ -1,9 +1,10 @@
 /**
  * Tests puros de lib/db/tenant.ts (Fase P — AC-1 + AC-7, technical-design §6).
- * Cubre: precedencia header(gated) → subdominio → cookie → env → null,
- * kill-switch TENANT_ALLOW_HEADER default OFF, extractSubdomain solo contra el
- * dominio base configurado, sanitize anti path-injection, assertTenantExists
- * (404 sin fila, sin caché) y withTenant/withPublic SET LOCAL-only.
+ * Cubre: precedencia header(gated) → subdominio → cookie firmada (Fase Q) →
+ * env → null, kill-switch TENANT_ALLOW_HEADER default OFF, extractSubdomain
+ * solo contra el dominio base configurado, sanitize anti path-injection,
+ * assertTenantExists (404 sin fila, sin caché) y withTenant/withPublic
+ * SET LOCAL-only. El detalle de la firma vive en tests/unit/tenant-cookie.test.ts.
  * @jest-environment node
  */
 jest.mock("@/lib/db", () => ({ db: { transaction: jest.fn() } }));
@@ -11,6 +12,7 @@ jest.mock("@/lib/db/queries/tenant-queries", () => ({ findTenantBySlug: jest.fn(
 
 import { db } from "@/lib/db";
 import { findTenantBySlug } from "@/lib/db/queries/tenant-queries";
+import { createTenantCookieValue } from "@/lib/tenant/cookie";
 import {
   resolveTenantSlug,
   sanitizeTenantSlug,
@@ -141,7 +143,7 @@ describe("resolveTenantSlug (AC-1 — precedencia + kill-switch)", () => {
     process.env.TENANT_DEFAULT_SLUG = "envslug";
     const r = req({
       host: "sub.localhost",
-      cookie: "tenant_slug=cookieslug",
+      cookie: `tenant_slug=${createTenantCookieValue("cookieslug")}`,
       "x-tenant-slug": "headerslug",
     });
     expect(await resolveTenantSlug(r)).toBe("headerslug");
@@ -160,11 +162,14 @@ describe("resolveTenantSlug (AC-1 — precedencia + kill-switch)", () => {
     expect(await resolveTenantSlug(r)).toBe("acme"); // cae al env
   });
 
-  it("precedencia: subdominio > cookie > env (header off)", async () => {
+  it("precedencia: subdominio > cookie > env (header off; la cookie debe estar firmada)", async () => {
     process.env.NEXT_PUBLIC_TENANT_BASE_DOMAIN = "example.com";
     process.env.TENANT_DEFAULT_SLUG = "envslug";
-    expect(await resolveTenantSlug(req({ host: "sub.example.com", cookie: "tenant_slug=cookieslug" }))).toBe("sub");
-    expect(await resolveTenantSlug(req({ host: "example.com", cookie: "tenant_slug=cookieslug" }))).toBe("cookieslug");
+    const signed = createTenantCookieValue("cookieslug");
+    expect(await resolveTenantSlug(req({ host: "sub.example.com", cookie: `tenant_slug=${signed}` }))).toBe("sub");
+    expect(await resolveTenantSlug(req({ host: "example.com", cookie: `tenant_slug=${signed}` }))).toBe("cookieslug");
+    // Cookie cruda (sin firma) ⇒ inerte: se ignora y se baja al env (Fase Q).
+    expect(await resolveTenantSlug(req({ host: "example.com", cookie: "tenant_slug=cookieslug" }))).toBe("envslug");
     expect(await resolveTenantSlug(req({ host: "example.com" }))).toBe("envslug");
   });
 

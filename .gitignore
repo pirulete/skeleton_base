@@ -31,7 +31,10 @@ production_artifacts/
 
 # mutation testing (Stryker)
 .stryker-tmp/
-reports/
+# anclado a la raíz: reports/ sin / inicial ignoraba CUALQUIER reports/ del
+# árbol (p. ej. app/admin/reports/ = ruta del back-office). Los outputs de
+# Stryker/lighthouse/pagespeed viven en <root>/reports/.
+/reports/
 
 # OS / leftovers locales (nunca se commitean)
 .DS_Store

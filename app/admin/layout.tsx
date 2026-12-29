@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Bell, FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users, ClipboardList, ClipboardCheck } from "lucide-react"
+import { BarChart3, Bell, Building2, FileText, Image as ImageIcon, Images, Languages, Layers, Mail, MonitorSmartphone, ScrollText, Users, ClipboardList, ClipboardCheck } from "lucide-react"
 import { validateAdmin } from "@/lib/auth/admin-guard"
 import { redirectIfTermsPending } from "@/lib/auth/terms-guard"
 import { hasCapability } from "@/lib/auth/role-utils"
@@ -114,6 +114,24 @@ export default async function AdminLayout({
               >
                 <Bell className="h-4 w-4" aria-hidden />
                 Notificaciones
+              </Link>
+            )}
+            {hasCapability(session.user.role, "audit.view") && (
+              <Link
+                href="/admin/reports"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <BarChart3 className="h-4 w-4" aria-hidden />
+                Reportes
+              </Link>
+            )}
+            {hasCapability(session.user.role, "platform.tenants.manage") && (
+              <Link
+                href="/admin/tenants"
+                className="flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Building2 className="h-4 w-4" aria-hidden />
+                Tenants
               </Link>
             )}
             {hasCapability(session.user.role, "audit.view") && (

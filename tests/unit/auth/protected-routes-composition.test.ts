@@ -58,6 +58,7 @@ describe("protected-routes composition (D13)", () => {
     //       + notifications(5: settings GET/PUT + broadcast/recent/[id] — Fase 2.7)
     //       + step-up(1) + admin terms(5) + user terms(2) + public terms(1) = 30
     //       + rubrics/evaluations (Fase R: 11 admin + PDF + 2 user) = 44
-    expect(total).toBe(marketingCount + 44);
+    //       + tenants (Fase Q: 3 admin + 2 user resolve) = 49
+    expect(total).toBe(marketingCount + 49);
   });
 });

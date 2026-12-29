@@ -4,6 +4,7 @@ import { redirect } from "next/navigation"
 import { auth } from "@/auth"
 import { getUserById } from "@/lib/db/queries/auth"
 import { AvatarEditor } from "@/components/settings/avatar-editor"
+import { ProfileForm } from "@/components/settings/profile-form"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { Badge } from "@/components/ui/badge"
 
@@ -38,6 +39,21 @@ export default async function SettingsPage() {
       </section>
 
       <section className="mt-6 rounded-lg border border-border p-6">
+        <h2 className="text-lg font-semibold">Perfil</h2>
+        <p className="mb-4 text-sm text-muted-foreground">
+          Nombre y teléfono (el email es inmutable desde aquí).
+        </p>
+        <ProfileForm
+          initial={{
+            firstName: user.firstName ?? "",
+            lastName: user.lastName ?? "",
+            phone: user.phone ?? "",
+          }}
+          canEdit={user.status === "ACTIVE"}
+        />
+      </section>
+
+      <section className="mt-6 rounded-lg border border-border p-6">
         <h2 className="text-lg font-semibold">Apariencia</h2>
         <p className="mb-4 text-sm text-muted-foreground">
           El tema se guarda en este dispositivo (sin cuenta).
@@ -48,10 +64,6 @@ export default async function SettingsPage() {
       <section className="mt-6 rounded-lg border border-border p-6">
         <h2 className="text-lg font-semibold">Cuenta</h2>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          <div>
-            <dt className="text-sm text-muted-foreground">Nombre</dt>
-            <dd className="text-sm font-medium">{name}</dd>
-          </div>
           <div>
             <dt className="text-sm text-muted-foreground">Email</dt>
             <dd className="text-sm font-medium">{user.email}</dd>

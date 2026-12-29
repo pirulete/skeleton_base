@@ -15,6 +15,7 @@
  *   rubrics.manage       → SUPER_ADMIN | ADMIN            (Fase R: rúbricas/evaluaciones, EDITOR excluido)
  *   users.manage         → SUPER_ADMIN                    (Fase C: CRUD /admin/users)
  *   audit.view           → SUPER_ADMIN                    (Fase C: lectura de audit_logs)
+ *   platform.tenants.manage → SUPER_ADMIN                 (Fase Q: CRUD /admin/tenants)
  */
 
 export const USER_ROLES = ['USER', 'ADMIN', 'SUPER_ADMIN', 'EDITOR'] as const
@@ -35,6 +36,7 @@ export type Capability =
   | 'rubrics.manage'
   | 'users.manage'
   | 'audit.view'
+  | 'platform.tenants.manage'
 
 export const ROLE_CAPABILITIES: Record<Capability, readonly UserRole[]> = {
   'admin.access': ADMIN_ROLES,
@@ -47,6 +49,7 @@ export const ROLE_CAPABILITIES: Record<Capability, readonly UserRole[]> = {
   'rubrics.manage': ['SUPER_ADMIN', 'ADMIN'],
   'users.manage': ['SUPER_ADMIN'],
   'audit.view': ['SUPER_ADMIN'],
+  'platform.tenants.manage': ['SUPER_ADMIN'],
 }
 
 /** Núcleo de la matriz: ¿el rol posee la capacidad? */
