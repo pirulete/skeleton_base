@@ -83,7 +83,9 @@ test.describe("Admin users — E2E /admin/users", () => {
       await expect(tempInput).toBeVisible();
       const temporaryPassword = await tempInput.inputValue();
       expect(temporaryPassword.length).toBeGreaterThanOrEqual(12);
-      await dialog.getByRole("button", { name: "Cerrar" }).click();
+      // El X del diálogo (aria-label "Cerrar" desde Fase 2.1) y el botón de texto
+      // "Cerrar" comparten nombre accesible → se selecciona el X por su slot.
+      await dialog.locator('[data-slot="dialog-close"]').click();
 
       // La fila aparece (SQL real refrescado por reload()).
       const row = page.getByRole("row").filter({ hasText: TARGET_EMAIL });

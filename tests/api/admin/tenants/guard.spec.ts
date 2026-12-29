@@ -154,7 +154,7 @@ test.describe("Guard admin tenants — 400 con body/query inválido (SUPER_ADMIN
       await deleteUserByEmail(SUPER_EMAIL);
     });
 
-    it("POST slug inválido → 400 Zod", async () => {
+    test("POST slug inválido → 400 Zod", async () => {
       const ctx = await createAuthedContext(SUPER_EMAIL, PASSWORD);
       try {
         const res = await ctx.post("/api/admin/tenants", {
@@ -167,7 +167,7 @@ test.describe("Guard admin tenants — 400 con body/query inválido (SUPER_ADMIN
       }
     });
 
-    it("POST slug reservado app_template → 400", async () => {
+    test("POST slug reservado app_template → 400", async () => {
       const ctx = await createAuthedContext(SUPER_EMAIL, PASSWORD);
       try {
         const res = await ctx.post("/api/admin/tenants", {
@@ -179,7 +179,7 @@ test.describe("Guard admin tenants — 400 con body/query inválido (SUPER_ADMIN
       }
     });
 
-    it("PATCH body vacío → 400 (al menos un campo)", async () => {
+    test("PATCH body vacío → 400 (al menos un campo)", async () => {
       const ctx = await createAuthedContext(SUPER_EMAIL, PASSWORD);
       try {
         const res = await ctx.patch(`/api/admin/tenants/${ANY_ID}`, { data: {} });
@@ -189,7 +189,7 @@ test.describe("Guard admin tenants — 400 con body/query inválido (SUPER_ADMIN
       }
     });
 
-    it("GET query inválida → 400", async () => {
+    test("GET query inválida → 400", async () => {
       const ctx = await createAuthedContext(SUPER_EMAIL, PASSWORD);
       try {
         const res = await ctx.get("/api/admin/tenants?limit=999");

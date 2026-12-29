@@ -200,7 +200,10 @@ test.describe("Rúbricas y evaluaciones — E2E flujo completo", () => {
       await expect(close).toBeVisible();
       await expect(close).toHaveAttribute("aria-label", "Cerrar");
 
-      // …y target de toque ≥32×32px (p-2 sobre icono de 16px).
+      // …y target de toque ≥32×32px (p-2 sobre icono de 16px). Se espera a
+      // que la animación zoom-in-95 del dialog termine: midiendo a media
+      // escala salía 31.05px.
+      await page.waitForTimeout(500);
       const box = await close.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.width).toBeGreaterThanOrEqual(32);

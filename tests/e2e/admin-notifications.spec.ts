@@ -52,7 +52,8 @@ test.describe("Admin notificaciones — E2E", () => {
       await page.getByRole("link", { name: "Notificaciones" }).click();
       await page.waitForURL(/\/admin\/notifications/, { timeout: 10_000 });
 
-      await expect(page.getByRole("heading", { name: "Notificaciones" })).toBeVisible();
+      // exact: "Notificaciones recientes" (h2) también matchea por subcadena.
+      await expect(page.getByRole("heading", { name: "Notificaciones", exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Enviar notificación" })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Notificaciones recientes" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Enviar notificación" })).toBeVisible();
@@ -88,7 +89,8 @@ test.describe("Admin notificaciones — E2E", () => {
 
       // Retracto con confirmación
       await item.getByRole("button", { name: "Eliminar notificación" }).click();
-      const dialog = page.getByRole("dialog");
+      // Radix AlertDialog = role "alertdialog" (no "dialog").
+      const dialog = page.getByRole("alertdialog");
       await expect(dialog).toBeVisible();
       await dialog.getByRole("button", { name: "Eliminar" }).click();
       await expect(page.getByText("Notificación eliminada")).toBeVisible({ timeout: 10_000 });

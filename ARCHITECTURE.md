@@ -68,7 +68,7 @@ Principio: **nunca comparar `role === '...'` directamente** en handlers/componen
 ## Estructura de Carpetas
 
 - `app/(public)` — páginas públicas (landing, login, register, blog, shop, `/[slug]` dinámicas)
-  - `app/(public)/preview/[id]/` — preview real de páginas del CMS para admins (page route RSC: guard 404 sin redirect `UUID → exists → ACTIVE+admin.access → validateAdmin()`, `noindex`, `force-dynamic`; drafts visibles solo con sesión admin)
+  - `app/preview/[id]/` — preview real de páginas del CMS para admins (page route RSC: guard 404 sin redirect `UUID → exists → ACTIVE+admin.access → validateAdmin()`, `noindex`, `force-dynamic`; drafts visibles solo con sesión admin). **Vive FUERA de `(public)`** (fix 2026-12-28): el boundary `loading.tsx` del grupo convertía el `notFound()` del guard en soft-404 (200) — A/B verificado; el chrome público lo reutiliza vía `components/layout/public-shell.tsx`
 - `app/(app)` — área privada autenticada (dashboard, settings, notifications)
 - `app/admin` — back-office (requiere `validateAdmin`)
   - `app/admin/marketing/` — CMS de marketing (pages, blog, products, categories, settings)

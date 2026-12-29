@@ -1,0 +1,39 @@
+# Postgres local para desarrollo y validación (Fase de DB, 2026-12-28).
+#
+# Para qué: los tests happy-path (tests/api/*-happy, E2E con SQL real) y las
+# migraciones necesitan una DB con `DATABASE_URL` — sin esto skipean en local
+# y solo se validan en CI. Con esto corren completos.
+#
+# Uso:
+#   docker compose -f docker-compose.dev.yml up -d      # levantar
+#   docker compose -f docker-compose.dev.yml down       # parar (los datos
+#                                                       # persisten en el volumen)
+#   docker compose -f docker-compose.dev.yml down -v    # parar y BORRAR datos
+#
+# El DATABASE_URL correspondiente (lo agrega el dev en .env.local, nunca se
+# commitea un secreto):
+#   DATABASE_URL=postgresql://skeleton:skeleton_dev_2026@localhost:5432/skeleton_base
+#
+# Patrón: padel-evaluation/docker-compose.dev.yml (postgres:16-alpine +
+# healthcheck pg_isready). Puerto 5432 por defecto; librerlo si está ocupado.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: skeleton-base-db
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: skeleton
+      POSTGRES_PASSWORD: skeleton_dev_2026
+      POSTGRES_DB: skeleton_base
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U skeleton -d skeleton_base"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  postgres_data:

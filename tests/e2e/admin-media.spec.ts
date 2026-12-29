@@ -66,6 +66,9 @@ test.describe("Media Library — E2E /admin/media", () => {
 
   test("Con sesión ADMIN → heading Media, grid y upload dialog", async ({ page }) => {
     test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (SQL real: listFiles en la página)");
+    // Sin storage el botón "Subir imagen" está deshabilitado por diseño
+    // (banner "Storage no configurado") → abrir el dialog exige el token.
+    test.skip(!process.env.BLOB_READ_WRITE_TOKEN, "Requiere BLOB_READ_WRITE_TOKEN (upload habilitado)");
     test.skip(!(await mediaTableReady()), "Migración 0005 sin apply (tabla uploaded_files ausente) — ejecutar pnpm run db:migrate");
 
     await createUser({ role: "ADMIN", email: ADMIN_EMAIL, password: ADMIN_PASSWORD });

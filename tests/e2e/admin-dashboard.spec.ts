@@ -94,7 +94,8 @@ test.describe("Admin dashboard — E2E /admin", () => {
       // Los links del nav quedan visibles (envueltos en varias filas).
       const nav = page.getByRole("navigation", { name: "Back-office" });
       await expect(nav.getByRole("link").first()).toBeVisible();
-      await expect(page.getByRole("link", { name: "Auditoría" })).toBeVisible();
+      // Scope al nav: el dashboard también tiene un link "Abrir visor de auditoría →".
+      await expect(nav.getByRole("link", { name: "Auditoría", exact: true })).toBeVisible();
     } finally {
       await deleteUserByEmail(MOBILE_ADMIN).catch(() => undefined);
     }

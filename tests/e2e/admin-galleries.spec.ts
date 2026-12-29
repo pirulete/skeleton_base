@@ -52,6 +52,9 @@ test.describe("Galerías — E2E /admin/galleries", () => {
 
   test("ADMIN → crear, agregar imagen, ver en listado y eliminar", async ({ page }) => {
     test.skip(!process.env.DATABASE_URL, "Requiere DATABASE_URL (SQL real: listGalleries en la página)");
+    // "Añadir imagen" está deshabilitado sin storage (degradado documentado)
+    // → el flujo completo exige el token.
+    test.skip(!process.env.BLOB_READ_WRITE_TOKEN, "Requiere BLOB_READ_WRITE_TOKEN (upload habilitado)");
     test.skip(!(await galleriesTableReady()), "Migración 0007 sin apply (tabla galleries ausente) — ejecutar pnpm run db:migrate");
 
     await createUser({ role: "ADMIN", email: ADMIN_EMAIL, password: ADMIN_PASSWORD });

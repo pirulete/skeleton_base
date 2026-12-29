@@ -86,6 +86,13 @@ export async function cleanupTestUser(email: string, userId?: string) {
  * Lo usan los tests de reset-password: el flujo legítimo lo crea el server
  * vía /api/auth/forgot-password, pero el test de happy-path necesita un
  * código conocido sin depender del envío de email.
+ *
+ * `expires_at` se envía como **texto UTC** ("YYYY-MM-DD HH:MM:SS"): la
+ * columna es `timestamp` (sin tz) y el driver de pg envía los `Date` con
+ * offset local → PG descarta el offset y guarda la hora LOCAL (−3h en
+ * America/Santiago) → un TTL de 1h quedaría expirado al leerlo. Drizzle
+ * escribe UTC (por eso producción no tiene este sesgo); el Pool crudo con
+ * Date sí lo tiene, por eso se serializa a mano.
  * Devuelve el código de 6 dígitos insertado.
  */
 export async function insertVerificationCode(
@@ -93,14 +100,17 @@ export async function insertVerificationCode(
   opts: { code?: string; ttlMs?: number } = {}
 ): Promise<string> {
   const code = opts.code ?? String(Math.floor(100000 + Math.random() * 900000));
-  const expiresAt = new Date(Date.now() + (opts.ttlMs ?? 60 * 60 * 1000));
+  const expiresAtUtc = new Date(Date.now() + (opts.ttlMs ?? 60 * 60 * 1000))
+    .toISOString()
+    .slice(0, 19)
+    .replace("T", " ");
   // email es UNIQUE en email_verifications → upsert para no chocar con un OTP
   // previo del mismo email (ventana de test reutilizada).
   await getPool().query(
     `INSERT INTO email_verifications (email, code, expires_at)
      VALUES ($1, $2, $3)
      ON CONFLICT (email) DO UPDATE SET code = EXCLUDED.code, expires_at = EXCLUDED.expires_at`,
-    [email.toLowerCase(), code, expiresAt]
+    [email.toLowerCase(), code, expiresAtUtc]
   );
   return code;
 }
