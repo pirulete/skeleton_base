@@ -179,8 +179,18 @@
       "patternMatches": 0,
       "escalated": false,
       "module": "admin"
+    },
+    {
+      "changeId": "2026-11-11-zod-v4-migration",
+      "timestamp": "2026-11-11T15:28:14.086Z",
+      "iterations": 2,
+      "gatesFailed": 1,
+      "loopDurationMs": 8754223,
+      "patternMatches": 0,
+      "escalated": false,
+      "module": "infra"
     }
   ],
   "createdAt": "2026-10-28T23:59:28.563Z",
-  "updatedAt": "2026-11-02T17:46:11.791Z"
+  "updatedAt": "2026-11-11T15:28:14.087Z"
 }
